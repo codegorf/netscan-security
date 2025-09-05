@@ -1,0 +1,889 @@
+d{% extends "base.html" %}
+
+{% block title %}{{ host_data.host.hostname or host_data.host.ip_address }} - Host Profile{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('hosts') }}">Hosts</a></li>
+                <li class="breadcrumb-item active">{{ host_data.host.hostname or host_data.host.ip_address }}</li>
+            </ol>
+        </nav>
+        <div class="d-flex justify-content-between align-items-center">
+            <div>
+                <h1>
+                    <span class="host-status {% if host_data.host.is_pingable %}status-online{% else %}status-offline{% endif %}" id="hostStatusIndicator"></span>
+                    {{ host_data.host.hostname or host_data.host.ip_address }}
+                    <span class="badge badge-secondary ms-2" id="statusBadge">
+                        {% if host_data.host.is_pingable %}Online{% else %}Offline{% endif %}
+                    </span>
+                    {% if host_data.profile and host_data.profile.risk_level %}
+                        <span class="badge badge-{% if host_data.profile.risk_level == 'low' %}success{% elif host_data.profile.risk_level == 'medium' %}warning{% else %}danger{% endif %} ms-2">
+                            {{ host_data.profile.risk_level.title() }} Risk
+                        </span>
+                    {% endif %}
+                </h1>
+                <p class="text-muted">
+                    {{ host_data.host.ip_address }}
+                    {% if host_data.host.hostname %} • {{ host_data.host.hostname }}{% endif %}
+                    {% if host_data.profile and host_data.profile.device_type %} • {{ host_data.profile.device_type }}{% endif %}
+                    <br>
+                    <small id="lastChecked">Last checked: <span id="lastCheckedTime">{{ host_data.host.last_seen or 'Never' }}</span></small>
+                </p>
+            </div>
+            <div>
+                <button class="btn btn-outline-primary me-2" onclick="startComprehensiveProfiling()">
+                    <i class="fas fa-search-plus me-1"></i>Deep Profile
+                </button>
+                <button class="btn btn-outline-secondary me-2" onclick="rescanHost()">
+                    <i class="fas fa-redo me-1"></i>Rescan
+                </button>
+                <button class="btn btn-outline-secondary me-2" onclick="pingHostNow()">
+                    <i class="fas fa-wifi me-1"></i>Ping Now
+                </button>
+                <button class="btn btn-outline-info me-2" onclick="toggleAutoRefresh()" id="autoRefreshBtn">
+                    <i class="fas fa-sync-alt me-1"></i>Auto Refresh: OFF
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Profile Summary Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card card-stats">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h5 class="card-title text-muted">Security Score</h5>
+                        <h3 class="text-{% if host_data.profile and host_data.profile.security_score > 70 %}success{% elif host_data.profile and host_data.profile.security_score > 40 %}warning{% else %}danger{% endif %}">
+                            {{ host_data.profile.security_score if host_data.profile else 'N/A' }}
+                        </h3>
+                    </div>
+                    <div class="icon">
+                        <i class="fas fa-shield-alt"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stats">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h5 class="card-title text-muted">Open Ports</h5>
+                        <h3 class="text-primary">{{ host_data.ports|length }}</h3>
+                    </div>
+                    <div class="icon">
+                        <i class="fas fa-door-open"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stats">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h5 class="card-title text-muted">Services</h5>
+                        <h3 class="text-info">{{ host_data.services|length }}</h3>
+                    </div>
+                    <div class="icon">
+                        <i class="fas fa-cogs"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stats">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h5 class="card-title text-muted">Confidence</h5>
+                        <h3 class="text-success">
+                            {{ "%.0f%%" | format((host_data.profile.confidence_score * 100) if host_data.profile and host_data.profile.confidence_score else 0) }}
+                        </h3>
+                    </div>
+                    <div class="icon">
+                        <i class="fas fa-percentage"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main Content Tabs -->
+<div class="row">
+    <div class="col-12">
+        <ul class="nav nav-tabs" id="hostTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="overview-tab" data-bs-toggle="tab" data-bs-target="#overview" type="button" role="tab">
+                    <i class="fas fa-info-circle me-1"></i>Overview
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="services-tab" data-bs-toggle="tab" data-bs-target="#services" type="button" role="tab">
+                    <i class="fas fa-cogs me-1"></i>Services & Ports
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="profile-tab" data-bs-toggle="tab" data-bs-target="#profile" type="button" role="tab">
+                    <i class="fas fa-user-cog me-1"></i>Device Profile
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="history-tab" data-bs-toggle="tab" data-bs-target="#history" type="button" role="tab">
+                    <i class="fas fa-history me-1"></i>History
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="performance-tab" data-bs-toggle="tab" data-bs-target="#performance" type="button" role="tab">
+                    <i class="fas fa-chart-line me-1"></i>Performance
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="patterns-tab" data-bs-toggle="tab" data-bs-target="#patterns" type="button" role="tab">
+                    <i class="fas fa-brain me-1"></i>Behavior
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content mt-3" id="hostTabContent">
+            <!-- Overview Tab -->
+            <div class="tab-pane fade show active" id="overview" role="tabpanel">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fas fa-info-circle me-2"></i>Basic Information</h5>
+                            </div>
+                            <div class="card-body">
+                                <dl class="row">
+                                    <dt class="col-sm-4">IP Address:</dt>
+                                    <dd class="col-sm-8"><code>{{ host_data.host.ip_address }}</code></dd>
+                                    
+                                    <dt class="col-sm-4">Hostname:</dt>
+                                    <dd class="col-sm-8">{{ host_data.host.hostname or 'Unknown' }}</dd>
+                                    
+                                    <dt class="col-sm-4">MAC Address:</dt>
+                                    <dd class="col-sm-8">
+                                        {% if host_data.host.mac_address %}
+                                            <code>{{ host_data.host.mac_address }}</code>
+                                        {% else %}
+                                            <span class="text-muted">Unknown</span>
+                                        {% endif %}
+                                    </dd>
+                                    
+                                    <dt class="col-sm-4">Vendor:</dt>
+                                    <dd class="col-sm-8">{{ host_data.host.vendor or 'Unknown' }}</dd>
+                                    
+                                    <dt class="col-sm-4">OS Detection:</dt>
+                                    <dd class="col-sm-8">{{ host_data.host.os_detection or 'Unknown' }}</dd>
+                                    
+                                    <dt class="col-sm-4">Status:</dt>
+                                    <dd class="col-sm-8">
+                                        <span class="badge badge-{% if host_data.host.is_pingable %}success{% else %}danger{% endif %}">
+                                            {% if host_data.host.is_pingable %}Online{% else %}Offline{% endif %}
+                                        </span>
+                                    </dd>
+                                </dl>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fas fa-clock me-2"></i>Timing Information</h5>
+                            </div>
+                            <div class="card-body">
+                                <dl class="row">
+                                    <dt class="col-sm-4">First Seen:</dt>
+                                    <dd class="col-sm-8">{{ host_data.host.first_discovered or 'Unknown' }}</dd>
+                                    
+                                    <dt class="col-sm-4">Last Seen:</dt>
+                                    <dd class="col-sm-8">{{ host_data.host.last_seen or 'Unknown' }}</dd>
+                                    
+                                    <dt class="col-sm-4">Last Updated:</dt>
+                                    <dd class="col-sm-8">{{ host_data.host.updated_at or 'Unknown' }}</dd>
+                                    
+                                    {% if host_data.profile and host_data.profile.uptime_seconds %}
+                                    <dt class="col-sm-4">Uptime:</dt>
+                                    <dd class="col-sm-8">{{ "%.1f" | format(host_data.profile.uptime_seconds / 3600) }} hours</dd>
+                                    {% endif %}
+                                </dl>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fas fa-sticky-note me-2"></i>Notes</h5>
+                            </div>
+                            <div class="card-body">
+                                <p id="notesText">{{ host_data.host.notes or 'No notes added yet.' }}</p>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="editNotes()">
+                                    <i class="fas fa-edit me-1"></i>Edit Notes
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Services & Ports Tab -->
+            <div class="tab-pane fade" id="services" role="tabpanel">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-cogs me-2"></i>Open Ports and Services</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if host_data.ports %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Port</th>
+                                        <th>Protocol</th>
+                                        <th>State</th>
+                                        <th>Service</th>
+                                        <th>Version</th>
+                                        <th>Banner</th>
+                                        <th>Last Scanned</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for port in host_data.ports %}
+                                    <tr>
+                                        <td><strong>{{ port.port_number }}</strong></td>
+                                        <td>{{ port.protocol.upper() }}</td>
+                                        <td>
+                                            <span class="badge badge-{% if port.state == 'open' %}success{% else %}secondary{% endif %}">
+                                                {{ port.state.title() }}
+                                            </span>
+                                        </td>
+                                        <td>{{ port.service or 'Unknown' }}</td>
+                                        <td>{{ port.version or '-' }}</td>
+                                        <td>
+                                            {% if port.banner %}
+                                                <small class="text-muted">{{ port.banner[:50] }}{% if port.banner|length > 50 %}...{% endif %}</small>
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ port.last_scanned or 'Unknown' }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="text-center text-muted py-4">
+                            <i class="fas fa-door-closed fa-3x mb-3"></i>
+                            <p>No open ports detected</p>
+                            <button class="btn btn-outline-primary" onclick="rescanHost()">
+                                <i class="fas fa-redo me-1"></i>Perform Port Scan
+                            </button>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Device Profile Tab -->
+            <div class="tab-pane fade" id="profile" role="tabpanel">
+                {% if host_data.profile %}
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fas fa-microchip me-2"></i>Device Information</h5>
+                            </div>
+                            <div class="card-body">
+                                <dl class="row">
+                                    <dt class="col-sm-4">Device Type:</dt>
+                                    <dd class="col-sm-8">{{ host_data.profile.device_type or 'Unknown' }}</dd>
+                                    
+                                    <dt class="col-sm-4">Category:</dt>
+                                    <dd class="col-sm-8">{{ host_data.profile.device_category or 'Unknown' }}</dd>
+                                    
+                                    <dt class="col-sm-4">Manufacturer:</dt>
+                                    <dd class="col-sm-8">{{ host_data.profile.manufacturer or 'Unknown' }}</dd>
+                                    
+                                    <dt class="col-sm-4">Model:</dt>
+                                    <dd class="col-sm-8">{{ host_data.profile.model or 'Unknown' }}</dd>
+                                    
+                                    <dt class="col-sm-4">Firmware:</dt>
+                                    <dd class="col-sm-8">{{ host_data.profile.firmware_version or 'Unknown' }}</dd>
+                                </dl>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fas fa-shield-alt me-2"></i>Security Assessment</h5>
+                            </div>
+                            <div class="card-body">
+                                <dl class="row">
+                                    <dt class="col-sm-4">Security Score:</dt>
+                                    <dd class="col-sm-8">
+                                        <div class="d-flex align-items-center">
+                                            <span class="me-2">{{ host_data.profile.security_score or 0 }}/100</span>
+                                            <div class="progress flex-grow-1">
+                                                <div class="progress-bar bg-{% if host_data.profile.security_score > 70 %}success{% elif host_data.profile.security_score > 40 %}warning{% else %}danger{% endif %}" 
+                                                     style="width: {{ host_data.profile.security_score or 0 }}%"></div>
+                                            </div>
+                                        </div>
+                                    </dd>
+                                    
+                                    <dt class="col-sm-4">Risk Level:</dt>
+                                    <dd class="col-sm-8">
+                                        <span class="badge badge-{% if host_data.profile.risk_level == 'low' %}success{% elif host_data.profile.risk_level == 'medium' %}warning{% else %}danger{% endif %}">
+                                            {{ host_data.profile.risk_level.title() if host_data.profile.risk_level else 'Unknown' }}
+                                        </span>
+                                    </dd>
+                                    
+                                    <dt class="col-sm-4">Confidence:</dt>
+                                    <dd class="col-sm-8">{{ "%.1f%%" | format((host_data.profile.confidence_score * 100) if host_data.profile.confidence_score else 0) }}</dd>
+                                    
+                                    {% if host_data.profile.tags %}
+                                    <dt class="col-sm-4">Tags:</dt>
+                                    <dd class="col-sm-8">
+                                        {% for tag in host_data.profile.tags.split(',') %}
+                                            <span class="badge badge-secondary me-1">{{ tag.strip() }}</span>
+                                        {% endfor %}
+                                    </dd>
+                                    {% endif %}
+                                </dl>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <div class="card">
+                    <div class="card-body text-center">
+                        <i class="fas fa-user-cog fa-3x text-muted mb-3"></i>
+                        <h5>No Detailed Profile Available</h5>
+                        <p class="text-muted">Run a comprehensive profile scan to gather detailed device information.</p>
+                        <button class="btn btn-primary" onclick="startComprehensiveProfiling()">
+                            <i class="fas fa-search-plus me-1"></i>Start Comprehensive Profiling
+                        </button>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- History Tab -->
+            <div class="tab-pane fade" id="history" role="tabpanel">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-history me-2"></i>Host History Timeline</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="historyTimeline">
+                            <div class="text-center text-muted py-4">
+                                <i class="fas fa-spinner fa-spin fa-2x mb-3"></i>
+                                <p>Loading history...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Performance Tab -->
+            <div class="tab-pane fade" id="performance" role="tabpanel">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-chart-line me-2"></i>Performance Metrics</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="performanceMetrics">
+                            <div class="text-center text-muted py-4">
+                                <i class="fas fa-spinner fa-spin fa-2x mb-3"></i>
+                                <p>Loading performance data...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Behavioral Patterns Tab -->
+            <div class="tab-pane fade" id="patterns" role="tabpanel">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-brain me-2"></i>Behavioral Patterns</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if host_data.patterns %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Pattern Type</th>
+                                        <th>Description</th>
+                                        <th>Frequency</th>
+                                        <th>Confidence</th>
+                                        <th>Anomaly Score</th>
+                                        <th>Last Seen</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for pattern in host_data.patterns %}
+                                    <tr>
+                                        <td><span class="badge badge-info">{{ pattern.pattern_type.replace('_', ' ').title() }}</span></td>
+                                        <td>{{ pattern.pattern_description }}</td>
+                                        <td>{{ pattern.frequency }}</td>
+                                        <td>{{ "%.1f%%" | format((pattern.confidence * 100) if pattern.confidence else 0) }}</td>
+                                        <td>
+                                            <span class="badge badge-{% if pattern.anomaly_score > 0.7 %}danger{% elif pattern.anomaly_score > 0.3 %}warning{% else %}success{% endif %}">
+                                                {{ "%.2f" | format(pattern.anomaly_score if pattern.anomaly_score else 0) }}
+                                            </span>
+                                        </td>
+                                        <td>{{ pattern.last_seen }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="text-center text-muted py-4">
+                            <i class="fas fa-brain fa-3x mb-3"></i>
+                            <p>No behavioral patterns detected yet</p>
+                            <small>Patterns will appear as the host is monitored over time</small>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock content %}
+
+{% block scripts %}
+<script>
+const hostId = {{ host_data.host.id }};
+const ipAddress = '{{ host_data.host.ip_address }}';
+let autoRefresh = false;
+let autoRefreshInterval = null;
+
+function startComprehensiveProfiling() {
+    const btn = event.target.closest('button');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Profiling...';
+    btn.disabled = true;
+
+    fetch(`/api/host/${hostId}/profile`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'profiling_started') {
+            showAlert('Comprehensive profiling started. This may take a few minutes.', 'info');
+        }
+    })
+    .catch(error => {
+        console.error('Error starting profiling:', error);
+        showAlert('Error starting profiling', 'danger');
+    })
+    .finally(() => {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+    });
+}
+
+function rescanHost() {
+    fetch(`/api/host/${hostId}/rescan`, {method: 'POST'})
+    .then(response => response.json())
+    .then(data => {
+        showAlert('Host rescan completed', 'success');
+        setTimeout(() => location.reload(), 2000);
+    })
+    .catch(error => {
+        showAlert('Error rescanning host', 'danger');
+    });
+}
+
+function pingHostNow() {
+    const btn = event.target.closest('button');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Pinging...';
+    btn.disabled = true;
+
+    fetch(`/api/host/${hostId}/ping`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(response => response.json())
+    .then(data => {
+        showAlert('Ping initiated - status will update shortly', 'info');
+        // Request immediate status update
+        socket.emit('request_host_status', {host_id: hostId});
+    })
+    .catch(error => {
+        showAlert('Error pinging host', 'danger');
+    })
+    .finally(() => {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+    });
+}
+
+function toggleAutoRefresh() {
+    autoRefresh = !autoRefresh;
+    const btn = document.getElementById('autoRefreshBtn');
+    
+    if (autoRefresh) {
+        btn.innerHTML = '<i class="fas fa-sync-alt fa-spin me-1"></i>Auto Refresh: ON';
+        btn.classList.remove('btn-outline-info');
+        btn.classList.add('btn-info');
+        startAutoRefresh();
+    } else {
+        btn.innerHTML = '<i class="fas fa-sync-alt me-1"></i>Auto Refresh: OFF';
+        btn.classList.remove('btn-info');
+        btn.classList.add('btn-outline-info');
+        stopAutoRefresh();
+    }
+}
+
+function startAutoRefresh() {
+    // Request status every 10 seconds
+    autoRefreshInterval = setInterval(() => {
+        socket.emit('request_host_status', {host_id: hostId});
+    }, 10000);
+}
+
+function stopAutoRefresh() {
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+        autoRefreshInterval = null;
+    }
+}
+
+function updateHostStatus(isOnline, timestamp) {
+    const statusIndicator = document.getElementById('hostStatusIndicator');
+    const statusBadge = document.getElementById('statusBadge');
+    const lastCheckedTime = document.getElementById('lastCheckedTime');
+    
+    // Update status indicator
+    statusIndicator.classList.remove('status-online', 'status-offline');
+    statusIndicator.classList.add(isOnline ? 'status-online' : 'status-offline');
+    
+    // Update status badge
+    statusBadge.classList.remove('badge-success', 'badge-danger');
+    statusBadge.classList.add(isOnline ? 'badge-success' : 'badge-danger');
+    statusBadge.textContent = isOnline ? 'Online' : 'Offline';
+    
+    // Update last checked time
+    if (timestamp) {
+        lastCheckedTime.textContent = new Date(timestamp).toLocaleString();
+    }
+    
+    // Show notification
+    const statusText = isOnline ? 'came online' : 'went offline';
+    showAlert(`Host ${ipAddress} ${statusText}`, isOnline ? 'success' : 'warning');
+}
+
+function editNotes() {
+    const currentNotes = document.getElementById('notesText').textContent;
+    const isPlaceholder = currentNotes === 'No notes added yet.';
+    
+    const newNotes = prompt('Edit notes for this host:', isPlaceholder ? '' : currentNotes);
+    
+    if (newNotes !== null) {
+        fetch(`/api/host/${hostId}/notes`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                notes: newNotes
+            })
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            console.log('Notes update response:', data);
+            if (data.success) {
+                document.getElementById('notesText').textContent = newNotes || 'No notes added yet.';
+                showAlert('Notes updated successfully!', 'success');
+            } else {
+                showAlert('Failed to update notes: ' + (data.error || 'Unknown error'), 'danger');
+            }
+        })
+        .catch(error => {
+            console.error('Error updating notes:', error);
+            showAlert('Failed to update notes: ' + error.message, 'danger');
+        });
+    }
+}
+
+function loadHistory() {
+    fetch(`/api/host/${hostId}/history`)
+    .then(response => response.json())
+    .then(data => {
+        const timeline = document.getElementById('historyTimeline');
+        if (data.length === 0) {
+            timeline.innerHTML = '<div class="text-center text-muted py-4"><p>No history events found</p></div>';
+            return;
+        }
+        
+        let html = '<div class="timeline">';
+        data.forEach(event => {
+            const eventIcon = event.event_type.includes('online') ? 
+                (event.event_type === 'host_online' ? '🟢' : '🔴') : '📝';
+            html += `
+                <div class="timeline-item">
+                    <div class="timeline-marker"></div>
+                    <div class="timeline-content">
+                        <div class="d-flex justify-content-between">
+                            <h6>${eventIcon} ${event.event_type.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}</h6>
+                            <small class="text-muted">${new Date(event.timestamp).toLocaleString()}</small>
+                        </div>
+                        <p class="mb-0">${event.event_description}</p>
+                    </div>
+                </div>
+            `;
+        });
+        html += '</div>';
+        timeline.innerHTML = html;
+    })
+    .catch(error => {
+        document.getElementById('historyTimeline').innerHTML = 
+            '<div class="text-center text-danger py-4"><p>Error loading history</p></div>';
+    });
+}
+
+function loadPerformanceMetrics() {
+    fetch(`/api/host/${hostId}/performance`)
+    .then(response => response.json())
+    .then(data => {
+        const container = document.getElementById('performanceMetrics');
+        if (!data || Object.keys(data).length === 0) {
+            container.innerHTML = '<div class="text-center text-muted py-4"><p>No performance data available</p></div>';
+            return;
+        }
+        
+        container.innerHTML = `
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="metric-card">
+                        <h6>Average Ping Time</h6>
+                        <h4>${data.avg_ping ? data.avg_ping.toFixed(2) + ' ms' : 'N/A'}</h4>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="metric-card">
+                        <h6>Packet Loss</h6>
+                        <h4>${data.avg_packet_loss ? data.avg_packet_loss.toFixed(1) + '%' : 'N/A'}</h4>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="metric-card">
+                        <h6>Jitter</h6>
+                        <h4>${data.avg_jitter ? data.avg_jitter.toFixed(2) + ' ms' : 'N/A'}</h4>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="metric-card">
+                        <h6>Measurements</h6>
+                        <h4>${data.measurement_count || 0}</h4>
+                    </div>
+                </div>
+            </div>
+        `;
+    })
+    .catch(error => {
+        document.getElementById('performanceMetrics').innerHTML = 
+            '<div class="text-center text-danger py-4"><p>Error loading performance data</p></div>';
+    });
+}
+
+// Tab event listeners
+document.getElementById('history-tab').addEventListener('shown.bs.tab', loadHistory);
+document.getElementById('performance-tab').addEventListener('shown.bs.tab', loadPerformanceMetrics);
+
+// Socket.io event listeners
+if (typeof io !== 'undefined') {
+    const socket = io();
+    
+    // Request initial status
+    socket.emit('request_host_status', {host_id: hostId});
+    
+    socket.on('profiling_complete', function(data) {
+        if (data.host_id == hostId) {
+            showAlert('Comprehensive profiling completed!', 'success');
+            setTimeout(() => location.reload(), 2000);
+        }
+    });
+    
+    socket.on('profiling_error', function(data) {
+        if (data.host_id == hostId) {
+            showAlert(`Profiling error: ${data.error}`, 'danger');
+        }
+    });
+    
+    // Handle real-time status updates
+    socket.on('host_status_change', function(data) {
+        if (data.host_id == hostId) {
+            updateHostStatus(data.is_online, data.timestamp);
+        }
+    });
+    
+    socket.on('host_status_update', function(data) {
+        if (data.host_id == hostId && data.status) {
+            updateHostStatus(data.status.is_online, data.status.last_checked);
+        }
+    });
+}
+
+// Auto-refresh on page load if enabled
+document.addEventListener('DOMContentLoaded', function() {
+    // Auto-enable refresh for active monitoring
+    setTimeout(() => {
+        if (!autoRefresh) {
+            toggleAutoRefresh();
+        }
+    }, 1000);
+});
+</script>
+
+<style>
+.host-status {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    margin-right: 8px;
+    transition: all 0.3s ease;
+}
+
+.status-online {
+    background-color: #28a745;
+    box-shadow: 0 0 8px rgba(40, 167, 69, 0.6);
+    animation: pulse-green 2s infinite;
+}
+
+.status-offline {
+    background-color: #dc3545;
+    box-shadow: 0 0 8px rgba(220, 53, 69, 0.6);
+}
+
+@keyframes pulse-green {
+    0% {
+        box-shadow: 0 0 8px rgba(40, 167, 69, 0.6);
+    }
+    50% {
+        box-shadow: 0 0 12px rgba(40, 167, 69, 0.8);
+    }
+    100% {
+        box-shadow: 0 0 8px rgba(40, 167, 69, 0.6);
+    }
+}
+
+.metric-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+    transition: transform 0.2s ease;
+}
+
+.metric-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.timeline {
+    position: relative;
+    padding-left: 2rem;
+}
+
+.timeline::before {
+    content: '';
+    position: absolute;
+    left: 0.5rem;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--border-color);
+}
+
+.timeline-item {
+    position: relative;
+    margin-bottom: 1.5rem;
+}
+
+.timeline-marker {
+    position: absolute;
+    left: -1.75rem;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent-red);
+    border: 2px solid var(--bg-primary);
+}
+
+.timeline-content {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem;
+    margin-left: 1rem;
+    transition: transform 0.2s ease;
+}
+
+.timeline-content:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+#lastChecked {
+    color: var(--text-muted);
+    font-size: 0.85em;
+}
+
+.btn.btn-info {
+    background-color: var(--accent-red);
+    border-color: var(--accent-red);
+    color: white;
+}
+
+.btn.btn-info:hover {
+    background-color: #d73626;
+    border-color: #d73626;
+}
+
+.fa-spin {
+    animation: fa-spin 1s infinite linear;
+}
+
+@keyframes fa-spin {
+    0% {
+        transform: rotate(0deg);
+    }
+    100% {
+        transform: rotate(359deg);
+    }
+}
+</style>
+{% endblock scripts %}

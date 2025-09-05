@@ -1,0 +1,513 @@
+{% extends "base.html" %}
+
+{% block title %}Network Scan - Network Scanner{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h1><i class="fas fa-search me-2"></i>Network Scan</h1>
+        <p class="text-muted">Configure and run network discovery scans</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <!-- Scan Configuration -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5><i class="fas fa-cogs me-2"></i>Scan Configuration</h5>
+            </div>
+            <div class="card-body">
+                <form id="scan-form">
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="scan-type" class="form-label">Scan Type</label>
+                            <select class="form-select" id="scan-type">
+                                <option value="quick">Quick Scan (Ping + Basic Info)</option>
+                                <option value="standard">Standard Scan (+ Common Ports)</option>
+                                <option value="deep">Deep Scan (+ All Ports + OS Detection)</option>
+                                <option value="custom">Custom Scan</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="thread-count" class="form-label">Thread Count</label>
+                            <select class="form-select" id="thread-count">
+                                <option value="10">Conservative (10)</option>
+                                <option value="20" selected>Balanced (20)</option>
+                                <option value="50">Aggressive (50)</option>
+                                <option value="100">Maximum (100)</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="target-networks" class="form-label">Target Networks</label>
+                        <textarea class="form-control" id="target-networks" rows="3" placeholder="Enter network ranges, one per line">192.168.0.1-255
+192.168.1.1-255</textarea>
+                        <div class="form-text">
+                            Supported formats: 192.168.1.0/24, 192.168.1.1-255, 192.168.1.100
+                        </div>
+                    </div>
+                    
+                    <div class="row mb-3" id="custom-options" style="display: none;">
+                        <div class="col-md-6">
+                            <label for="port-range" class="form-label">Port Range</label>
+                            <input type="text" class="form-control" id="port-range" placeholder="1-1000" value="1-1000">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="timeout" class="form-label">Timeout (seconds)</label>
+                            <input type="number" class="form-control" id="timeout" value="5" min="1" max="30">
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="os-detection">
+                            <label class="form-check-label" for="os-detection">
+                                Enable OS Detection
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="service-detection">
+                            <label class="form-check-label" for="service-detection">
+                                Enable Service Detection
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="aggressive-scan">
+                            <label class="form-check-label" for="aggressive-scan">
+                                Aggressive Scan (Faster but more detectable)
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <button type="button" class="btn btn-primary" onclick="startScan()">
+                            <i class="fas fa-play me-2"></i>Start Scan
+                        </button>
+                        <button type="button" class="btn btn-outline-danger" onclick="stopScan()" id="stop-btn" disabled>
+                            <i class="fas fa-stop me-2"></i>Stop Scan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- Scan Results -->
+        <div class="card" id="results-card" style="display: none;">
+            <div class="card-header">
+                <h5><i class="fas fa-list me-2"></i>Scan Results</h5>
+            </div>
+            <div class="card-body">
+                <div id="scan-results">
+                    <!-- Results will be populated here -->
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <!-- Scan Status -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5><i class="fas fa-activity me-2"></i>Scan Status</h5>
+            </div>
+            <div class="card-body">
+                <div id="scan-status">
+                    <div class="text-center">
+                        <i class="fas fa-moon text-muted fa-2x mb-2"></i>
+                        <p class="text-muted">Ready to scan</p>
+                        <small class="text-muted">Configure scan parameters and click Start Scan</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Quick Presets -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5><i class="fas fa-rocket me-2"></i>Quick Presets</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <button class="btn btn-outline-primary" onclick="loadPreset('local-network')">
+                        <i class="fas fa-home me-2"></i>Local Network Discovery
+                    </button>
+                    <button class="btn btn-outline-success" onclick="loadPreset('web-servers')">
+                        <i class="fas fa-globe me-2"></i>Web Server Scan
+                    </button>
+                    <button class="btn btn-outline-info" onclick="loadPreset('security-audit')">
+                        <i class="fas fa-shield-alt me-2"></i>Security Audit
+                    </button>
+                    <button class="btn btn-outline-warning" onclick="loadPreset('iot-devices')">
+                        <i class="fas fa-microchip me-2"></i>IoT Device Discovery
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Network Information -->
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-info-circle me-2"></i>Network Information</h5>
+            </div>
+            <div class="card-body">
+                <div id="network-info">
+                    <div class="text-center py-3">
+                        <i class="fas fa-spinner fa-spin"></i> Loading...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Progress Modal -->
+<div class="modal fade" id="scanProgressModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Scan Progress</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">Overall Progress</label>
+                    <div class="progress mb-2">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                             id="overall-progress" style="width: 0%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <small id="progress-text">Preparing scan...</small>
+                        <small id="progress-percentage">0%</small>
+                    </div>
+                </div>
+                
+                <div class="mb-3">
+                    <label class="form-label">Current Target</label>
+                    <div class="form-control" id="current-target">-</div>
+                </div>
+                
+                <div class="row">
+                    <div class="col-4">
+                        <div class="text-center">
+                            <h4 id="hosts-discovered" class="text-primary">0</h4>
+                            <small class="text-muted">Hosts Discovered</small>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="text-center">
+                            <h4 id="ports-found" class="text-success">0</h4>
+                            <small class="text-muted">Open Ports</small>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="text-center">
+                            <h4 id="scan-time" class="text-info">0s</h4>
+                            <small class="text-muted">Elapsed Time</small>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-3">
+                    <label class="form-label">Recent Discoveries</label>
+                    <div class="border rounded p-2" style="height: 150px; overflow-y: auto;">
+                        <div id="recent-discoveries">
+                            <small class="text-muted">No discoveries yet...</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-danger" onclick="stopScan()">
+                    <i class="fas fa-stop me-2"></i>Stop Scan
+                </button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    Minimize
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let scanInterval;
+    let scanStartTime;
+    let progressModal;
+
+    document.addEventListener('DOMContentLoaded', function() {
+        progressModal = new bootstrap.Modal(document.getElementById('scanProgressModal'));
+        loadNetworkInfo();
+        
+        // Set up scan type change handler
+        document.getElementById('scan-type').addEventListener('change', function() {
+            const customOptions = document.getElementById('custom-options');
+            if (this.value === 'custom') {
+                customOptions.style.display = 'block';
+            } else {
+                customOptions.style.display = 'none';
+            }
+        });
+    });
+
+    function loadNetworkInfo() {
+        // This would typically get local network interface information
+        document.getElementById('network-info').innerHTML = `
+            <dl class="row">
+                <dt class="col-sm-6">Default Gateway:</dt>
+                <dd class="col-sm-6">192.168.1.1</dd>
+                <dt class="col-sm-6">Subnet Mask:</dt>
+                <dd class="col-sm-6">255.255.255.0</dd>
+                <dt class="col-sm-6">DNS Servers:</dt>
+                <dd class="col-sm-6">8.8.8.8, 8.8.4.4</dd>
+                <dt class="col-sm-6">Network Interface:</dt>
+                <dd class="col-sm-6">en0 (Wi-Fi)</dd>
+            </dl>
+        `;
+    }
+
+    function loadPreset(presetType) {
+        const scanType = document.getElementById('scan-type');
+        const targetNetworks = document.getElementById('target-networks');
+        const osDetection = document.getElementById('os-detection');
+        const serviceDetection = document.getElementById('service-detection');
+        const aggressiveScan = document.getElementById('aggressive-scan');
+
+        switch (presetType) {
+            case 'local-network':
+                scanType.value = 'standard';
+                targetNetworks.value = '192.168.0.1-255\n192.168.1.1-255';
+                osDetection.checked = true;
+                serviceDetection.checked = true;
+                aggressiveScan.checked = false;
+                break;
+            case 'web-servers':
+                scanType.value = 'custom';
+                targetNetworks.value = '192.168.0.1-255\n192.168.1.1-255';
+                document.getElementById('port-range').value = '80,443,8080,8443';
+                osDetection.checked = false;
+                serviceDetection.checked = true;
+                aggressiveScan.checked = true;
+                break;
+            case 'security-audit':
+                scanType.value = 'deep';
+                targetNetworks.value = '192.168.0.1-255\n192.168.1.1-255';
+                osDetection.checked = true;
+                serviceDetection.checked = true;
+                aggressiveScan.checked = false;
+                break;
+            case 'iot-devices':
+                scanType.value = 'standard';
+                targetNetworks.value = '192.168.0.1-255\n192.168.1.1-255';
+                osDetection.checked = true;
+                serviceDetection.checked = false;
+                aggressiveScan.checked = false;
+                break;
+        }
+
+        showAlert(`Loaded preset: ${presetType.replace('-', ' ').toUpperCase()}`, 'success');
+    }
+
+    function startScan() {
+        const scanType = document.getElementById('scan-type').value;
+        const targetNetworks = document.getElementById('target-networks').value.trim().split('\n');
+        const deepScan = scanType === 'deep' || scanType === 'custom';
+
+        if (!targetNetworks || targetNetworks[0] === '') {
+            showAlert('Please specify target networks', 'warning');
+            return;
+        }
+
+        const scanConfig = {
+            networks: targetNetworks.filter(n => n.trim() !== ''),
+            deep_scan: deepScan,
+            scan_type: scanType,
+            options: {
+                os_detection: document.getElementById('os-detection').checked,
+                service_detection: document.getElementById('service-detection').checked,
+                aggressive: document.getElementById('aggressive-scan').checked,
+                timeout: parseInt(document.getElementById('timeout').value) || 5,
+                port_range: document.getElementById('port-range').value || '1-1000'
+            }
+        };
+
+        fetch('/api/scan/start', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(scanConfig)
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'started') {
+                showAlert('Scan started successfully!', 'success');
+                startScanProgress();
+                progressModal.show();
+                document.getElementById('stop-btn').disabled = false;
+            } else {
+                showAlert('Failed to start scan: ' + (data.error || 'Unknown error'), 'danger');
+            }
+        })
+        .catch(error => {
+            showAlert('Error starting scan: ' + error.message, 'danger');
+        });
+    }
+
+    function stopScan() {
+        fetch('/api/scan/stop', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            showAlert('Scan stopped', 'warning');
+            stopScanProgress();
+            document.getElementById('stop-btn').disabled = true;
+        })
+        .catch(error => {
+            showAlert('Error stopping scan: ' + error.message, 'danger');
+        });
+    }
+
+    function startScanProgress() {
+        scanStartTime = Date.now();
+        scanInterval = setInterval(updateScanProgress, 2000);
+    }
+
+    function stopScanProgress() {
+        if (scanInterval) {
+            clearInterval(scanInterval);
+        }
+        document.getElementById('stop-btn').disabled = true;
+    }
+
+    function updateScanProgress() {
+        fetch('/api/scan/progress')
+        .then(response => response.json())
+        .then(data => {
+            updateProgressUI(data);
+            
+            if (!data.running) {
+                stopScanProgress();
+                progressModal.hide();
+                showAlert(`Scan completed! Discovered ${data.discovered} hosts.`, 'success');
+                
+                // Show results
+                document.getElementById('results-card').style.display = 'block';
+                loadScanResults();
+            }
+        })
+        .catch(error => {
+            console.error('Error updating scan progress:', error);
+        });
+    }
+
+    function updateProgressUI(data) {
+        const progress = data.total > 0 ? Math.round((data.progress / data.total) * 100) : 0;
+        
+        // Update progress bar
+        const progressBar = document.getElementById('overall-progress');
+        progressBar.style.width = progress + '%';
+        
+        // Update text
+        document.getElementById('progress-text').textContent = 
+            data.running ? `Scanning: ${data.current_ip}` : 'Scan completed';
+        document.getElementById('progress-percentage').textContent = progress + '%';
+        document.getElementById('current-target').textContent = data.current_ip || '-';
+        document.getElementById('hosts-discovered').textContent = data.discovered || 0;
+        
+        // Update elapsed time
+        if (scanStartTime) {
+            const elapsed = Math.round((Date.now() - scanStartTime) / 1000);
+            document.getElementById('scan-time').textContent = elapsed + 's';
+        }
+        
+        // Update status card
+        updateScanStatus(data);
+    }
+
+    function updateScanStatus(data) {
+        const statusDiv = document.getElementById('scan-status');
+        
+        if (data.running) {
+            const progress = data.total > 0 ? Math.round((data.progress / data.total) * 100) : 0;
+            statusDiv.innerHTML = `
+                <div class="text-center">
+                    <i class="fas fa-search fa-spin text-primary fa-2x mb-2"></i>
+                    <h6>Scanning Network...</h6>
+                    <div class="progress mb-2">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                             style="width: ${progress}%"></div>
+                    </div>
+                    <small class="text-muted">
+                        ${data.progress}/${data.total} hosts (${progress}%)<br>
+                        Current: ${data.current_ip}
+                    </small>
+                </div>
+            `;
+        } else {
+            statusDiv.innerHTML = `
+                <div class="text-center">
+                    <i class="fas fa-moon text-muted fa-2x mb-2"></i>
+                    <p class="text-muted">Ready to scan</p>
+                    <small class="text-muted">Configure scan parameters and click Start Scan</small>
+                </div>
+            `;
+        }
+    }
+
+    function loadScanResults() {
+        fetch('/api/hosts')
+        .then(response => response.json())
+        .then(hosts => {
+            let resultsHtml = '<div class="row">';
+            
+            hosts.slice(0, 10).forEach(host => {
+                resultsHtml += `
+                    <div class="col-md-6 mb-3">
+                        <div class="card">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <h6 class="card-title">${host.ip_address}</h6>
+                                        <p class="card-text">
+                                            <strong>${host.hostname || 'Unknown Host'}</strong><br>
+                                            <small class="text-muted">${host.vendor || 'Unknown Vendor'}</small>
+                                        </p>
+                                    </div>
+                                    <span class="badge ${host.is_pingable ? 'bg-success' : 'bg-secondary'}">
+                                        ${host.is_pingable ? 'Online' : 'Offline'}
+                                    </span>
+                                </div>
+                                <a href="/host/${host.id}" class="btn btn-sm btn-outline-primary">
+                                    View Details
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            resultsHtml += '</div>';
+            
+            if (hosts.length > 10) {
+                resultsHtml += `
+                    <div class="text-center mt-3">
+                        <a href="/hosts" class="btn btn-primary">
+                            View All ${hosts.length} Hosts
+                        </a>
+                    </div>
+                `;
+            }
+            
+            document.getElementById('scan-results').innerHTML = resultsHtml;
+        })
+        .catch(error => {
+            document.getElementById('scan-results').innerHTML = 
+                '<div class="alert alert-danger">Error loading scan results</div>';
+        });
+    }
+</script>
+{% endblock %}

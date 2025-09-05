@@ -1,0 +1,59 @@
+# Suspicious MAC Address Patterns
+# Common patterns used by hackers, penetration testers, and malicious tools
+
+# Classic hacker patterns
+DE:AD:BE:EF:CA:FE
+DE:AD:BE:EF:DE:AD
+DE:AD:C0:DE:CA:FE
+BE:EF:BE:EF:BE:EF
+CA:FE:BA:BE:DE:AD
+BA:DB:AD:BA:DB:AD
+DE:AD:DE:AD:DE:AD
+BE:EF:CA:FE:BA:BE
+FA:CE:B0:0C:C0:DE
+D0:0D:B0:0B:CA:FE
+
+# Repeating patterns (common in spoofing)
+AA:AA:AA:AA:AA:AA
+BB:BB:BB:BB:BB:BB
+CC:CC:CC:CC:CC:CC
+DD:DD:DD:DD:DD:DD
+EE:EE:EE:EE:EE:EE
+FF:FF:FF:FF:FF:FF
+00:00:00:00:00:00
+11:11:11:11:11:11
+22:22:22:22:22:22
+33:33:33:33:33:33
+
+# Sequential patterns
+00:01:02:03:04:05
+01:02:03:04:05:06
+AB:CD:EF:01:23:45
+12:34:56:78:90:AB
+
+# Common penetration testing tools
+00:0C:29:00:00:00  # VMware default range start
+08:00:27:00:00:00  # VirtualBox default range start
+52:54:00:12:34:56  # QEMU/KVM common pattern
+
+# Hak5 devices and similar tools
+00:13:37:12:34:56  # 1337 (leet) pattern
+C0:FF:EE:C0:FF:EE  # Coffee pattern
+F0:0D:CA:FE:BA:BE  # Food/cafe pattern
+13:37:13:37:13:37  # Leet speak
+31:33:37:31:33:37  # Reversed leet
+
+# WiFi Pineapple and similar attack devices (known ranges)
+00:C0:CA:94:XX:XX  # Some WiFi Pineapple devices
+00:13:37:XX:XX:XX  # Custom firmware devices
+
+# Obvious test/fake patterns
+FA:KE:FA:KE:FA:KE
+TE:ST:TE:ST:TE:ST
+HA:CK:HA:CK:HA:CK
+PW:N3:D:PW:N3:D
+H4:X0:R:H4:X0:R
+
+# Broadcast/multicast suspicious patterns
+FF:FF:FF:FF:FF:FE  # Near-broadcast
+01:00:5E:XX:XX:XX  # IPv4 multicast (can be suspicious in large quantities)

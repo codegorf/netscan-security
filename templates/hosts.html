@@ -1,0 +1,580 @@
+{% extends "base.html" %}
+
+{% block title %}Hosts - Network Scanner{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center">
+            <div>
+                <h1><i class="fas fa-server me-2"></i>Network Hosts</h1>
+                <p class="text-muted">Manage and monitor discovered network devices</p>
+            </div>
+            <div>
+                <button class="btn btn-outline-primary me-2" onclick="refreshHosts()">
+                    <i class="fas fa-sync-alt me-1"></i>Refresh
+                </button>
+                <a href="{{ url_for('scan_page') }}" class="btn btn-primary">
+                    <i class="fas fa-search me-1"></i>New Scan
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <input type="text" class="form-control" id="search-filter" placeholder="Search IP, hostname, MAC...">
+                    </div>
+                    <div class="col-md-2">
+                        <select class="form-select" id="status-filter">
+                            <option value="">All Status</option>
+                            <option value="online">Online</option>
+                            <option value="offline">Offline</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <select class="form-select" id="vendor-filter">
+                            <option value="">All Vendors</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <select class="form-select" id="os-filter">
+                            <option value="">All OS</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="btn-group w-100">
+                            <button class="btn btn-outline-secondary" onclick="exportData()">
+                                <i class="fas fa-download me-1"></i>Export
+                            </button>
+                            <button class="btn btn-outline-danger" onclick="clearFilters()">
+                                <i class="fas fa-times me-1"></i>Clear
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Hosts Table -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5><i class="fas fa-list me-2"></i>Discovered Hosts (<span id="host-count">{{ hosts|length }}</span>)</h5>
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-secondary active" onclick="toggleView('table')">
+                            <i class="fas fa-table"></i>
+                        </button>
+                        <button class="btn btn-outline-secondary" onclick="toggleView('grid')">
+                            <i class="fas fa-th"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div id="table-view">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0" id="hosts-table">
+                            <thead class="bg-light">
+                                <tr>
+                                    <th>Status</th>
+                                    <th>IP Address</th>
+                                    <th>Hostname</th>
+                                    <th>MAC Address</th>
+                                    <th>Vendor</th>
+                                    <th>OS</th>
+                                    <th>Ports</th>
+                                    <th>Notes</th>
+                                    <th>Last Seen</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for host in hosts %}
+                                <tr data-host-id="{{ host.id }}" class="host-row">
+                                    <td>
+                                        <span class="host-status {% if host.is_pingable %}status-online{% else %}status-offline{% endif %}"></span>
+                                        {% if host.is_pingable %}
+                                            <span class="badge badge-success">Online</span>
+                                        {% else %}
+                                            <span class="badge badge-secondary">Offline</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <strong>{{ host.ip_address }}</strong>
+                                        {% if host.ipv6_address %}
+                                            <br><small class="text-muted">{{ host.ipv6_address }}</small>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {{ host.hostname or 'Unknown' }}
+                                        {% if host.dns_name and host.dns_name != host.hostname %}
+                                            <br><small class="text-muted">{{ host.dns_name }}</small>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if host.mac_address %}
+                                            {% set mac_norm = host.mac_address.replace('-', ':').replace('.', ':').upper() %}
+                                            {% set mac_prefix = mac_norm[:8] %}
+                                            {% set dup_count = mac_counts.get(mac_prefix, 0) %}
+                                            {% set is_suspicious = (mac_prefix in (suspicious_ouis or [])) or (dup_count > 1) %}
+                                            {% set mac_lookup_url = ('https://maclookup.app/search/result?mac=' + (mac_norm|lower)) %}
+                                            {% if is_suspicious %}
+                                                {% if mac_prefix in (suspicious_ouis or []) %}
+                                                    {% set reason = 'Known suspicious OUI / blacklist' %}
+                                                {% elif dup_count > 1 %}
+                                                    {% set reason = 'MAC appears on multiple IPs — possible spoofing' %}
+                                                {% else %}
+                                                    {% set reason = 'Potentially suspicious' %}
+                                                {% endif %}
+                                                <a href="{{ mac_lookup_url }}" target="_blank" rel="noopener noreferrer">
+                                                    <code class="mac-address mac-suspicious" title="{{ reason }}">{{ host.mac_address }}</code>
+                                                </a>
+                                            {% else %}
+                                                <a href="{{ mac_lookup_url }}" target="_blank" rel="noopener noreferrer">
+                                                    <code class="mac-address" title="{{ host.mac_address }}">{{ host.mac_address }}</code>
+                                                </a>
+                                            {% endif %}
+                                        {% else %}
+                                            <span class="text-muted">N/A</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ host.vendor or 'Unknown' }}</td>
+                                    <td>{{ host.os_detection or 'Unknown' }}</td>
+                                    <td>
+                                        {% if host.port_count > 0 %}
+                                            <span class="badge badge-info">{{ host.port_count }}</span>
+                                        {% else %}
+                                            <span class="text-muted">0</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <div class="notes-cell" data-host-id="{{ host.id }}">
+                                            {% if host.notes %}
+                                                <span class="notes-text" title="{{ host.notes }}">{{ host.notes[:30] }}{% if host.notes|length > 30 %}...{% endif %}</span>
+                                            {% else %}
+                                                <span class="text-muted notes-text">No notes</span>
+                                            {% endif %}
+                                            <button class="btn btn-sm btn-link p-0 ms-1 edit-notes-btn" onclick="editNotes({{ host.id }})" title="Edit notes">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <small>{{ host.last_seen }}</small>
+                                    </td>
+                                    <td>
+                                        <div class="btn-group btn-group-sm">
+                                            <a href="{{ url_for('host_detail', host_id=host.id) }}" class="btn btn-outline-primary btn-sm">
+                                                <i class="fas fa-eye"></i>
+                                            </a>
+                                            <button class="btn btn-outline-secondary btn-sm" onclick="rescanHost({{ host.id }})">
+                                                <i class="fas fa-redo"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <div id="grid-view" style="display: none;">
+                    <div class="row p-3" id="hosts-grid">
+                        {% for host in hosts %}
+                        <div class="col-md-6 col-lg-4 mb-3 host-card" data-host-id="{{ host.id }}">
+                            <div class="card">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <h6 class="card-title mb-0">{{ host.ip_address }}</h6>
+                                        <span class="host-status {% if host.is_pingable %}status-online{% else %}status-offline{% endif %}"></span>
+                                    </div>
+                                    <p class="card-text">
+                                        <strong>{{ host.hostname or 'Unknown Host' }}</strong><br>
+                                        <small class="text-muted">{{ host.vendor or 'Unknown Vendor' }}</small>
+                                    </p>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <small class="text-muted">{{ host.port_count }} ports</small>
+                                        <a href="{{ url_for('host_detail', host_id=host.id) }}" class="btn btn-sm btn-outline-primary">
+                                            Details
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                
+                {% if not hosts %}
+                <div class="text-center py-5">
+                    <i class="fas fa-server fa-3x text-muted mb-3"></i>
+                    <h5>No Hosts Found</h5>
+                    <p class="text-muted">Start a network scan to discover devices on your network.</p>
+                    <a href="{{ url_for('scan_page') }}" class="btn btn-primary">
+                        <i class="fas fa-search me-2"></i>Start Network Scan
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentView = 'table';
+    let allHosts = [];
+
+    function toggleView(view) {
+        currentView = view;
+        
+        // Update buttons
+        document.querySelectorAll('.btn-group .btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+        event.target.classList.add('active');
+        
+        // Toggle views
+        if (view === 'table') {
+            document.getElementById('table-view').style.display = 'block';
+            document.getElementById('grid-view').style.display = 'none';
+        } else {
+            document.getElementById('table-view').style.display = 'none';
+            document.getElementById('grid-view').style.display = 'block';
+        }
+    }
+
+    function refreshHosts() {
+        window.location.reload();
+    }
+
+    function rescanHost(hostId) {
+        if (!confirm('Rescan this host? This may take a few minutes.')) {
+            return;
+        }
+
+        const button = event.target.closest('button');
+        const originalContent = button.innerHTML;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+        button.disabled = true;
+
+        fetch(`/api/host/${hostId}/rescan`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            showAlert('Host rescanned successfully!', 'success');
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
+        })
+        .catch(error => {
+            showAlert('Error rescanning host: ' + error.message, 'danger');
+        })
+        .finally(() => {
+            button.innerHTML = originalContent;
+            button.disabled = false;
+        });
+    }
+
+    function editNotes(hostId) {
+        const notesCell = document.querySelector(`[data-host-id="${hostId}"] .notes-text`);
+        const currentNotes = notesCell.title || notesCell.textContent.trim();
+        const currentNotesText = currentNotes === 'No notes' ? '' : currentNotes;
+        
+        const newNotes = prompt('Enter notes for this host:', currentNotesText);
+        
+        if (newNotes === null) {
+            return; // User cancelled
+        }
+        
+        // Update the notes via API
+        fetch(`/api/host/${hostId}/notes`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ notes: newNotes })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                // Update the display
+                if (newNotes.trim()) {
+                    notesCell.textContent = newNotes.length > 30 ? newNotes.substring(0, 30) + '...' : newNotes;
+                    notesCell.title = newNotes;
+                    notesCell.className = 'notes-text';
+                } else {
+                    notesCell.textContent = 'No notes';
+                    notesCell.title = '';
+                    notesCell.className = 'text-muted notes-text';
+                }
+                showAlert('Notes updated successfully!', 'success');
+            } else {
+                showAlert('Error updating notes: ' + data.message, 'danger');
+            }
+        })
+        .catch(error => {
+            showAlert('Error updating notes: ' + error.message, 'danger');
+        });
+    }
+
+    function exportData() {
+        // Simple CSV export
+        let csv = 'IP Address,Hostname,MAC Address,Vendor,OS,Status,Ports,Last Seen\n';
+        
+        document.querySelectorAll('#hosts-table tbody tr').forEach(row => {
+            const cells = row.querySelectorAll('td');
+            const ip = cells[1].textContent.trim();
+            const hostname = cells[2].textContent.trim();
+            const mac = cells[3].textContent.trim();
+            const vendor = cells[4].textContent.trim();
+            const os = cells[5].textContent.trim();
+            const status = cells[0].querySelector('.badge').textContent.trim();
+            const ports = cells[6].textContent.trim();
+            const lastSeen = cells[7].textContent.trim();
+            
+            csv += `"${ip}","${hostname}","${mac}","${vendor}","${os}","${status}","${ports}","${lastSeen}"\n`;
+        });
+        
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `network_hosts_${new Date().toISOString().split('T')[0]}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        
+        showAlert('Host data exported successfully!', 'success');
+    }
+
+    function clearFilters() {
+        document.getElementById('search-filter').value = '';
+        document.getElementById('status-filter').value = '';
+        document.getElementById('vendor-filter').value = '';
+        document.getElementById('os-filter').value = '';
+        filterHosts();
+    }
+
+    function filterHosts() {
+        const searchTerm = document.getElementById('search-filter').value.toLowerCase();
+        const statusFilter = document.getElementById('status-filter').value;
+        const vendorFilter = document.getElementById('vendor-filter').value;
+        const osFilter = document.getElementById('os-filter').value;
+        
+        let visibleCount = 0;
+        
+        document.querySelectorAll('.host-row, .host-card').forEach(element => {
+            const hostId = element.getAttribute('data-host-id');
+            let visible = true;
+            
+            // Search filter
+            if (searchTerm) {
+                const text = element.textContent.toLowerCase();
+                if (!text.includes(searchTerm)) {
+                    visible = false;
+                }
+            }
+            
+            // Status filter
+            if (statusFilter) {
+                const badge = element.querySelector('.badge');
+                if (badge) {
+                    const status = badge.textContent.toLowerCase();
+                    if (statusFilter !== status) {
+                        visible = false;
+                    }
+                }
+            }
+            
+            // Vendor filter
+            if (vendorFilter) {
+                const vendorCell = element.children[4]; // 5th column is vendor
+                if (vendorCell) {
+                    const vendor = vendorCell.textContent.trim();
+                    if (vendor !== vendorFilter) {
+                        visible = false;
+                    }
+                }
+            }
+            
+            // OS filter
+            if (osFilter) {
+                const osCell = element.children[5]; // 6th column is OS
+                if (osCell) {
+                    const os = osCell.textContent.trim();
+                    if (os !== osFilter) {
+                        visible = false;
+                    }
+                }
+            }
+            
+            element.style.display = visible ? '' : 'none';
+            if (visible) visibleCount++;
+        });
+        
+        document.getElementById('host-count').textContent = visibleCount;
+    }
+
+    // Set up event listeners
+    document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('search-filter').addEventListener('input', filterHosts);
+        document.getElementById('status-filter').addEventListener('change', filterHosts);
+        document.getElementById('vendor-filter').addEventListener('change', filterHosts);
+        document.getElementById('os-filter').addEventListener('change', filterHosts);
+        
+        // Populate filter dropdowns
+        const vendors = new Set();
+        const operatingSystems = new Set();
+        
+        document.querySelectorAll('.host-row').forEach(row => {
+            const vendor = row.children[4].textContent.trim();
+            const os = row.children[5].textContent.trim();
+            
+            if (vendor && vendor !== 'Unknown') vendors.add(vendor);
+            if (os && os !== 'Unknown') operatingSystems.add(os);
+        });
+        
+        const vendorSelect = document.getElementById('vendor-filter');
+        vendors.forEach(vendor => {
+            const option = document.createElement('option');
+            option.value = vendor;
+            option.textContent = vendor;
+            vendorSelect.appendChild(option);
+        });
+        
+        const osSelect = document.getElementById('os-filter');
+        operatingSystems.forEach(os => {
+            const option = document.createElement('option');
+            option.value = os;
+            option.textContent = os;
+            osSelect.appendChild(option);
+        });
+    });
+</script>
+
+<style>
+.notes-cell {
+    max-width: 200px;
+}
+
+.notes-text {
+    display: inline-block;
+    max-width: 150px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+}
+
+.edit-notes-btn {
+    color: var(--text-muted) !important;
+    opacity: 0.7;
+    transition: opacity 0.2s;
+}
+
+.edit-notes-btn:hover {
+    color: var(--accent-red) !important;
+    opacity: 1;
+}
+
+.notes-cell:hover .edit-notes-btn {
+    opacity: 1;
+}
+
+/* Fix: ensure the Discovered Hosts header and count remain readable on hover */
+.card-header h5,
+.card-header h5 > span,
+#host-count {
+    color: var(--text-primary) !important;
+}
+
+/* Also ensure hovering the header (or its child elements) doesn't change text to background color */
+.card-header:hover h5,
+.card-header:hover h5 > span,
+.card-header:hover #host-count {
+    color: var(--text-primary) !important;
+}
+
+/* Defensive: ensure badges inside header use contrasting backgrounds */
+.card-header .badge {
+    color: white !important;
+    background-color: var(--accent-red) !important;
+}
+
+/* Ensure header title and host-count are white on hover (higher specificity) */
+.card .card-header .d-flex h5,
+.card .card-header .d-flex h5 span,
+.card .card-header .d-flex #host-count {
+    color: var(--text-primary) !important;
+}
+
+.card .card-header:hover .d-flex h5,
+.card .card-header:hover .d-flex h5 span,
+.card .card-header:hover .d-flex #host-count {
+    color: #ffffff !important; /* Explicit white on hover */
+}
+
+/* Also ensure links/buttons inside header don't invert color unexpectedly */
+.card .card-header .btn,
+.card .card-header .btn * {
+    color: inherit !important;
+}
+
+/* MAC address styling */
+.mac-address {
+    font-family: monospace;
+}
+
+.mac-suspicious {
+    color: #fff !important;
+    background-color: #8b0000;
+    padding: 2px 6px;
+    border-radius: 4px;
+    display: inline-block;
+}
+
+.mac-suspicious::after {
+    content: attr(title);
+    position: absolute;
+    left: 0;
+    top: 100%;
+    white-space: nowrap;
+    background-color: var(--accent-red);
+    color: white;
+    padding: 2px 5px;
+    border-radius: 3px;
+    font-size: 0.875rem;
+    margin-top: 2px;
+    z-index: 10;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.mac-suspicious:hover::after {
+    opacity: 1;
+}
+
+/* Slight warning icon before suspicious MACs */
+.mac-suspicious::before {
+    content: '\26A0\FE0F'; /* warning sign */
+    margin-right: 6px;
+    color: #ffd1d1;
+}
+</style>
+{% endblock %}

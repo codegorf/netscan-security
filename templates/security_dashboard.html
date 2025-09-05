@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Security Monitor - NetScan</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.socket.io/4.0.0/socket.io.min.js"></script>
+    <style>
+        /* NetShield Theme - Dark with Red Accents */
+        :root {
+            --bg-primary: #0d0d0d;
+            --bg-secondary: #1a1a1a;
+            --bg-tertiary: #2d2d2d;
+            --bg-card: #161616;
+            --text-primary: #ffffff;
+            --text-secondary: #cccccc;
+            --text-muted: #969696;
+            --accent-red: #f85149;
+            --accent-red-hover: #da3633;
+            --accent-green: #238636;
+            --accent-blue: #1f6feb;
+            --border-color: #333333;
+            --hover-bg: #2a2a2a;
+            --sidebar-bg: #0a0a0a;
+        }
+
+        html {
+            background-color: var(--bg-primary) !important;
+        }
+
+        body { 
+            background-color: var(--bg-primary) !important; 
+            color: var(--text-primary) !important;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif !important;
+            line-height: 1.5;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+        }
+        /* Security Cards */
+        .security-card {
+            border-left: 4px solid var(--accent-red);
+            transition: transform 0.2s, box-shadow 0.2s;
+            background-color: var(--bg-card) !important;
+            border: 1px solid var(--border-color) !important;
+            border-radius: 8px;
+            color: var(--text-primary) !important;
+        }
+        .security-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+        .severity-critical {
+            border-left-color: var(--accent-red) !important;
+            background-color: rgba(248, 81, 73, 0.1) !important;
+        }
+        .severity-high {
+            border-left-color: #fb8500 !important;
+            background-color: rgba(251, 133, 0, 0.1) !important;
+        }
+        .severity-medium {
+            border-left-color: #ffc107 !important;
+            background-color: rgba(255, 193, 7, 0.1) !important;
+        }
+        .severity-low {
+            border-left-color: var(--accent-green) !important;
+            background-color: rgba(35, 134, 54, 0.1) !important;
+        }
+        .live-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: var(--accent-green);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        .event-timestamp {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* Cards */
+        .card { 
+            background-color: var(--bg-card) !important; 
+            border: 1px solid var(--border-color) !important;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+            margin-bottom: 1.5rem;
+            color: var(--text-primary) !important;
+        }
+        .card-header { 
+            background-color: var(--bg-tertiary) !important; 
+            border-bottom: 1px solid var(--border-color) !important;
+            color: var(--text-primary) !important;
+            font-weight: 600;
+            font-size: 1rem;
+            padding: 1rem 1.25rem;
+        }
+        .card-body { 
+            color: var(--text-primary) !important; 
+            padding: 1.25rem;
+        }
+
+        /* Navigation */
+        .navbar-dark { 
+            background-color: var(--bg-secondary) !important; 
+            border-bottom: 1px solid var(--border-color);
+            padding: 0.75rem 1rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        .navbar-brand { 
+            font-weight: 600; 
+            color: var(--accent-red) !important;
+            font-size: 1.4rem;
+        }
+        .nav-link { 
+            color: var(--text-secondary) !important; 
+            transition: color 0.2s ease;
+            font-weight: 500;
+        }
+        .nav-link:hover { 
+            color: var(--text-primary) !important; 
+            background-color: var(--hover-bg) !important;
+        }
+
+        /* Buttons */
+        .btn {
+            border-radius: 6px;
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 0.875rem;
+        }
+        .btn-primary { 
+            background-color: var(--accent-red) !important; 
+            color: white !important;
+            border-color: var(--accent-red) !important;
+        }
+        .btn-primary:hover {
+            background-color: var(--accent-red-hover) !important;
+            border-color: var(--accent-red-hover) !important;
+        }
+        .btn-success { 
+            background-color: var(--accent-green) !important; 
+            color: white !important;
+            border-color: var(--accent-green) !important;
+        }
+        .btn-outline-success {
+            border: 1px solid var(--accent-green) !important;
+            color: var(--accent-green) !important;
+            background: transparent !important;
+        }
+        .btn-outline-success:hover {
+            background-color: var(--accent-green) !important;
+            color: white !important;
+        }
+        .btn-outline-primary {
+            border: 1px solid var(--accent-red) !important;
+            color: var(--accent-red) !important;
+            background: transparent !important;
+        }
+        .btn-outline-primary:hover {
+            background-color: var(--accent-red) !important;
+            color: white !important;
+        }
+
+        /* Tables */
+        .table { 
+            color: var(--text-primary) !important; 
+            background-color: transparent !important;
+        }
+        .table th { 
+            background-color: var(--bg-tertiary) !important; 
+            border-color: var(--border-color) !important;
+            color: var(--text-secondary) !important;
+            font-weight: 600;
+            font-size: 0.875rem;
+        }
+        .table td { 
+            border-color: var(--border-color) !important;
+            font-size: 0.875rem;
+        }
+        .table tbody tr:hover { 
+            background-color: var(--hover-bg) !important; 
+        }
+
+        /* Typography */
+        h1, h2, h3, h4, h5, h6 {
+            color: var(--text-primary) !important;
+        }
+        .text-muted {
+            color: var(--text-muted) !important;
+        }
+
+        /* Stats Cards */
+        .bg-primary { 
+            background: linear-gradient(135deg, var(--accent-red), var(--accent-red-hover)) !important; 
+            color: white !important;
+        }
+        .bg-success { 
+            background: linear-gradient(135deg, var(--accent-green), #2ea043) !important; 
+            color: white !important;
+        }
+        .bg-info { 
+            background: linear-gradient(135deg, var(--accent-blue), #1f6feb) !important; 
+            color: white !important;
+        }
+        .bg-warning { 
+            background: linear-gradient(135deg, #fb8500, #f77f00) !important; 
+            color: white !important;
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+        }
+        .toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1055;
+            max-width: 400px;
+        }
+        
+        .toast-persist {
+            background-color: #fff3cd;
+            border: 2px solid #ffc107;
+        }
+        
+        .toast-persist .toast-header {
+            background-color: #dc3545 !important;
+        }
+        
+        .highlight-event {
+            animation: highlightPulse 2s ease-in-out;
+            border: 2px solid #007bff !important;
+        }
+        
+        @keyframes highlightPulse {
+            0% { box-shadow: 0 0 0 0 rgba(0, 123, 255, 0.7); }
+            50% { box-shadow: 0 0 0 10px rgba(0, 123, 255, 0.3); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 123, 255, 0); }
+        }
+        
+        .pulse-animation {
+            animation: pulseBadge 2s infinite;
+        }
+        
+        @keyframes pulseBadge {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        
+        #notification-count {
+            animation: fadeIn 0.3s ease-in;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.5); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        
+        .btn-severity {
+            border-radius: 20px;
+            font-size: 0.8rem;
+            padding: 4px 12px;
+            margin: 2px;
+            transition: all 0.2s ease;
+        }
+        
+        .btn-severity:hover {
+            transform: scale(1.05);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .network-segment-badge {
+            font-size: 0.75em;
+            padding: 0.25em 0.5em;
+            border-radius: 10px;
+        }
+        .network-map {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 15px;
+            padding: 20px;
+            color: white;
+        }
+        .stats-card {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            border: none;
+            color: white;
+        }
+
+        /* Form elements */
+        .form-control, .form-select {
+            background-color: var(--bg-tertiary) !important;
+            border: 1px solid var(--border-color) !important;
+            color: var(--text-primary) !important;
+            border-radius: 6px;
+        }
+        .form-control:focus, .form-select:focus {
+            background-color: var(--bg-tertiary) !important;
+            border-color: var(--accent-red) !important;
+            box-shadow: 0 0 0 0.2rem rgba(248, 81, 73, 0.25) !important;
+            color: var(--text-primary) !important;
+        }
+        .form-control::placeholder {
+            color: var(--text-muted) !important;
+        }
+
+        /* Modal dialogs */
+        .modal-content {
+            background-color: var(--bg-card) !important;
+            border: 1px solid var(--border-color) !important;
+            color: var(--text-primary) !important;
+        }
+        .modal-header {
+            border-bottom: 1px solid var(--border-color) !important;
+            background-color: var(--bg-tertiary) !important;
+        }
+        .modal-footer {
+            border-top: 1px solid var(--border-color) !important;
+            background-color: var(--bg-tertiary) !important;
+        }
+
+        /* Dropdown menus */
+        .dropdown-menu {
+            background-color: var(--bg-card) !important;
+            border: 1px solid var(--border-color) !important;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+        .dropdown-item {
+            color: var(--text-primary) !important;
+        }
+        .dropdown-item:hover {
+            background-color: var(--hover-bg) !important;
+            color: var(--text-primary) !important;
+        }
+
+        /* Ensure all backgrounds are dark */
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: var(--accent-red) var(--bg-primary);
+        }
+        
+        /* Force all Bootstrap white backgrounds to dark */
+        .bg-white, .bg-light {
+            background-color: var(--bg-primary) !important;
+        }
+
+        /* Container styling */
+        .container-fluid {
+            background-color: var(--bg-primary) !important;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+                                <div class="navbar-brand">
+                        <i class="fas fa-shield-alt me-2"></i>
+                        NetScan Security
+                        <span class="badge bg-danger ms-2" id="notification-count" style="display: none;">0</span>
+                    </div>
+            <ul class="navbar-nav ms-auto">
+                <li class="nav-item">
+                    <span class="nav-link">
+                        <span class="live-indicator me-2"></span>
+                        Live Monitoring
+                    </span>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="/">Dashboard</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#" data-bs-toggle="modal" data-bs-target="#settingsModal">
+                        <i class="fas fa-cog"></i> Settings
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+        <!-- Security Overview Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h3 id="total-events">{{ dashboard_data.summary.total_events_24h or 0 }}</h3>
+                        <p class="mb-0">Events (24h)</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h3 id="active-threats">{{ network_stats.events_24h.CRITICAL or 0 }}</h3>
+                        <p class="mb-0">Critical Alerts</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h3 id="monitored-hosts">{{ network_stats.active_hosts or 0 }}</h3>
+                        <p class="mb-0">Monitored Hosts</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h3 id="port-scans">{{ network_stats.port_scans_24h or 0 }}</h3>
+                        <p class="mb-0">Port Scans (24h)</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Host Security Analysis -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-server me-2"></i>Host Security Analysis</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Host</th>
+                                        <th>Risk Score</th>
+                                        <th>Open Ports</th>
+                                        <th>Security Events</th>
+                                        <th>Indicators</th>
+                                        <th>Device Info</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for host in hosts_security %}
+                                    <tr class="host-row" data-host-id="{{ host.id }}" style="cursor: pointer;" onclick="showHostSecurityDetails({{ host.id }})">
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                <i class="fas fa-desktop me-2 text-muted"></i>
+                                                <div>
+                                                    <strong>{{ host.ip_address }}</strong>
+                                                    <br><small class="text-muted">{{ host.hostname or 'Unknown' }}</small>
+                                                    {% if host.mac_address %}
+                                                        <br><code class="small">{{ host.mac_address }}</code>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                {% set risk_score = host.calculated_risk_score %}
+                                                {% if risk_score >= 75 %}
+                                                    <span class="badge bg-danger">{{ risk_score }}</span>
+                                                {% elif risk_score >= 50 %}
+                                                    <span class="badge bg-warning">{{ risk_score }}</span>
+                                                {% elif risk_score >= 25 %}
+                                                    <span class="badge bg-info">{{ risk_score }}</span>
+                                                {% else %}
+                                                    <span class="badge bg-success">{{ risk_score }}</span>
+                                                {% endif %}
+                                                <div class="progress ms-2" style="width: 60px; height: 8px;">
+                                                    <div class="progress-bar 
+                                                        {% if risk_score >= 75 %}bg-danger
+                                                        {% elif risk_score >= 50 %}bg-warning
+                                                        {% elif risk_score >= 25 %}bg-info
+                                                        {% else %}bg-success{% endif %}" 
+                                                        style="width: {{ risk_score }}%"></div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            {% if host.open_ports > 10 %}
+                                                <span class="badge bg-warning">{{ host.open_ports }}</span>
+                                            {% elif host.open_ports > 5 %}
+                                                <span class="badge bg-info">{{ host.open_ports }}</span>
+                                            {% else %}
+                                                <span class="badge bg-success">{{ host.open_ports or 0 }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if host.security_events > 0 %}
+                                                <span class="badge bg-danger">{{ host.security_events }}</span>
+                                                <br><small class="text-muted">{{ host.last_security_event }}</small>
+                                            {% else %}
+                                                <span class="text-muted">None</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% for indicator in host.suspicious_indicators %}
+                                                <span class="badge bg-warning me-1 mb-1" title="{{ indicator }}">
+                                                    <i class="fas fa-exclamation-triangle"></i>
+                                                </span>
+                                            {% endfor %}
+                                            {% if not host.suspicious_indicators %}
+                                                <span class="text-muted">Clean</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <div>
+                                                <strong>{{ host.manufacturer or host.vendor or 'Unknown' }}</strong>
+                                                <br><small class="text-muted">{{ host.device_type or host.os_detection or 'Unknown' }}</small>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="btn-group btn-group-sm">
+                                                <button class="btn btn-outline-primary" onclick="viewHostDetails({{ host.id }})">
+                                                    <i class="fas fa-eye"></i>
+                                                </button>
+                                                <button class="btn btn-outline-secondary" onclick="analyzeHost({{ host.id }})">
+                                                    <i class="fas fa-search"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Threat Intelligence -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-exclamation-triangle me-2"></i>Threat Intelligence</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if threat_intel.duplicate_macs %}
+                        <div class="mb-3">
+                            <h6>Duplicate MAC Addresses</h6>
+                            {% for mac_info in threat_intel.duplicate_macs %}
+                            <div class="alert alert-warning py-2">
+                                <strong>{{ mac_info[0] }}</strong> appears on {{ mac_info[1] }} hosts
+                                <small class="text-muted">(Possible MAC spoofing)</small>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        
+                        {% if threat_intel.hostname_changes %}
+                        <div class="mb-3">
+                            <h6>Recent Hostname Changes</h6>
+                            {% for change in threat_intel.hostname_changes %}
+                            <div class="alert alert-info py-2">
+                                <strong>{{ change[1] }}</strong>: {{ change[2] }} → {{ change[3] }}
+                                <br><small class="text-muted">{{ change[4] }}</small>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-chart-bar me-2"></i>Network Statistics</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-6">
+                                <div class="stat-item">
+                                    <h4>{{ network_stats.total_hosts or 0 }}</h4>
+                                    <p class="mb-0">Total Hosts</p>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="stat-item">
+                                    <h4>{{ network_stats.new_hosts_7d or 0 }}</h4>
+                                    <p class="mb-0">New Hosts (7d)</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        {% if network_stats.top_threat_sources %}
+                        <div class="mt-3">
+                            <h6>Top Threat Sources</h6>
+                            {% for source in network_stats.top_threat_sources %}
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span>{{ source[0] }}</span>
+                                <span class="badge bg-danger">{{ source[1] }} events</span>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+                <div class="card bg-danger text-white">
+                    <div class="card-body text-center">
+                        <h3 id="critical-events">{{ dashboard_data.summary.critical_events or 0 }}</h3>
+                        <p class="mb-0">Critical Alerts</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card bg-warning text-white">
+                    <div class="card-body text-center">
+                        <h3 id="high-events">{{ dashboard_data.summary.high_events or 0 }}</h3>
+                        <p class="mb-0">High Priority</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card bg-info text-white">
+                    <div class="card-body text-center">
+                        <h3 id="host-movements">{{ dashboard_data.summary.host_movements or 0 }}</h3>
+                        <p class="mb-0">Host Movements</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Recent Security Events - Made Larger -->
+            <div class="col-lg-12">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-exclamation-triangle me-2"></i>Recent Security Events</h5>
+                        <div class="btn-group btn-group-sm" role="group">
+                            <input type="radio" class="btn-check" name="severity-filter" id="all-events" value="" checked>
+                            <label class="btn btn-outline-secondary" for="all-events">All</label>
+                            
+                            <input type="radio" class="btn-check" name="severity-filter" id="critical-only" value="CRITICAL">
+                            <label class="btn btn-outline-danger" for="critical-only">Critical</label>
+                            
+                            <input type="radio" class="btn-check" name="severity-filter" id="high-only" value="HIGH">
+                            <label class="btn btn-outline-warning" for="high-only">High</label>
+                            
+                            <input type="radio" class="btn-check" name="severity-filter" id="medium-only" value="MEDIUM">
+                            <label class="btn btn-outline-info" for="medium-only">Medium</label>
+                        </div>
+                    </div>
+                    <div class="card-body" style="max-height: 700px; overflow-y: auto;">
+                        <div id="security-events-container">
+                            {% for event in dashboard_data.recent_events %}
+                            <div class="card security-card severity-{{ event.severity.lower() }} mb-3">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div>
+                                            <h6 class="card-title">
+                                                <span class="badge bg-{{ 'danger' if event.severity == 'CRITICAL' else 'warning' if event.severity == 'HIGH' else 'secondary' if event.severity == 'MEDIUM' else 'success' }} me-2">
+                                                    {{ event.severity }}
+                                                </span>
+                                                {{ event.event_type.replace('_', ' ').title() }}
+                                            </h6>
+                                            <p class="card-text">{{ event.description }}</p>
+                                            <small class="text-muted">
+                                                <i class="fas fa-network-wired me-1"></i>{{ event.source_ip }}
+                                                {% if event.mac_address %}
+                                                <i class="fas fa-ethernet ms-3 me-1"></i>{{ event.mac_address }}
+                                                {% endif %}
+                                                <i class="fas fa-globe ms-3 me-1"></i>{{ event.network_segment }}
+                                            </small>
+                                        </div>
+                                        <div class="text-end">
+                                            <div class="event-timestamp">{{ event.timestamp }}</div>
+                                            {% if not event.resolved %}
+                                            <button class="btn btn-sm btn-outline-success mt-1" onclick="resolveEvent({{ event.id }})">
+                                                <i class="fas fa-check"></i> Resolve
+                                            </button>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+        </div>
+
+        <!-- Network Status & Host Movements in separate row -->
+        <div class="row mt-4">
+            <!-- Network Status -->
+            <div class="col-lg-6">
+                <div class="card network-map">
+                    <div class="card-body">
+                        <h5 class="card-title"><i class="fas fa-sitemap me-2"></i>Network Status</h5>
+                        <div class="row text-center">
+                            <div class="col-4">
+                                <h4 id="known-hosts">{{ dashboard_data.summary.known_hosts or 0 }}</h4>
+                                <small>Known Hosts</small>
+                            </div>
+                            <div class="col-4">
+                                <h4>
+                                    {% if dashboard_data.summary.monitoring_active %}
+                                    <i class="fas fa-check-circle text-success"></i>
+                                    {% else %}
+                                    <i class="fas fa-times-circle text-danger"></i>
+                                    {% endif %}
+                                </h4>
+                                <small>Monitoring</small>
+                            </div>
+                            <div class="col-4">
+                                <h4 id="notification-count">0</h4>
+                                <small>Notifications</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Host Movements -->
+            <div class="col-lg-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-exchange-alt me-2"></i>Host Movements</h5>
+                    </div>
+                    <div class="card-body" style="max-height: 250px; overflow-y: auto;">
+                        <div id="host-movements-container">
+                            {% for movement in dashboard_data.recent_movements %}
+                            <div class="card mb-2">
+                                <div class="card-body py-2">
+                                    <small>
+                                        <strong>{{ movement.vendor or 'Unknown' }}</strong><br>
+                                        {{ movement.mac_address }}<br>
+                                        <i class="fas fa-arrow-right text-primary"></i>
+                                        {{ movement.old_ip }} → {{ movement.new_ip }}<br>
+                                        <span class="text-muted">{{ movement.timestamp }}</span>
+                                    </small>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="modal fade" id="settingsModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Security Monitor Settings</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="settings-form">
+                        <!-- Email Notifications -->
+                        <div class="mb-4">
+                            <h6>Email Notifications</h6>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="email-notifications" name="email_notifications">
+                                <label class="form-check-label" for="email-notifications">
+                                    Enable email notifications for security events
+                                </label>
+                            </div>
+                            <div class="mt-2">
+                                <label for="email-recipients" class="form-label">Email Recipients</label>
+                                <textarea class="form-control" id="email-recipients" name="email_recipients" rows="2" 
+                                        placeholder="Enter email addresses separated by commas"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Webhook Notifications -->
+                        <div class="mb-4">
+                            <h6>Webhook Notifications</h6>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="webhook-notifications" name="webhook_notifications">
+                                <label class="form-check-label" for="webhook-notifications">
+                                    Enable webhook notifications
+                                </label>
+                            </div>
+                            <div class="mt-2">
+                                <label for="webhook-url" class="form-label">Webhook URL</label>
+                                <input type="url" class="form-control" id="webhook-url" name="webhook_url" 
+                                       placeholder="https://your-webhook-url.com/notifications">
+                            </div>
+                        </div>
+
+                        <!-- Alert Levels -->
+                        <div class="mb-4">
+                            <h6>Alert Levels</h6>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" value="CRITICAL" id="alert-critical">
+                                <label class="form-check-label" for="alert-critical">Critical</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" value="HIGH" id="alert-high">
+                                <label class="form-check-label" for="alert-high">High</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" value="MEDIUM" id="alert-medium">
+                                <label class="form-check-label" for="alert-medium">Medium</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" value="LOW" id="alert-low">
+                                <label class="form-check-label" for="alert-low">Low</label>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Initialize Socket.IO
+        const socket = io();
+        
+        // Socket event handlers
+        socket.on('connect', function() {
+            console.log('Connected to security monitor');
+            showToast('Connected to security monitor', 'success');
+        });
+        
+        socket.on('disconnect', function() {
+            console.log('Disconnected from security monitor');
+            showToast('Disconnected from security monitor', 'warning');
+        });
+        
+        socket.on('new_security_event', function(event) {
+            console.log('New security event:', event);
+            addSecurityEvent(event);
+            showSecurityNotification(event);
+            updateCounters();
+        });
+        
+        socket.on('dashboard_update', function(data) {
+            updateDashboard(data);
+        });
+        
+        // Enhanced notification system
+        let notificationCount = 0;
+        
+        function showSecurityNotification(event) {
+            notificationCount++;
+            updateNotificationCount(notificationCount);
+            
+            // Enhanced toast notification with severity-based styling
+            const severityConfig = {
+                'CRITICAL': { icon: 'fa-exclamation-triangle', sound: true, persist: true },
+                'HIGH': { icon: 'fa-exclamation-circle', sound: true, persist: false },
+                'MEDIUM': { icon: 'fa-info-circle', sound: false, persist: false },
+                'LOW': { icon: 'fa-check-circle', sound: false, persist: false }
+            };
+            
+            const config = severityConfig[event.severity] || severityConfig['LOW'];
+            const severityClass = getSeverityClass(event.severity);
+            
+            // Create enhanced notification
+            const toastHtml = `
+                <div class="toast ${config.persist ? 'toast-persist' : ''}" role="alert" data-bs-autohide="${!config.persist}" data-event-id="${event.id}">
+                    <div class="toast-header bg-${severityClass} text-white">
+                        <i class="fas ${config.icon} me-2"></i>
+                        <strong class="me-auto">${event.severity} Security Alert</strong>
+                        <small>now</small>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast"></button>
+                    </div>
+                    <div class="toast-body">
+                        <strong>${event.event_type.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</strong><br>
+                        <small class="text-muted">${event.source_ip} - ${event.network_segment}</small><br>
+                        ${event.description}
+                        <div class="mt-2">
+                            <button class="btn btn-sm btn-outline-primary" onclick="viewEventDetails('${event.id}')">
+                                <i class="fas fa-eye"></i> View Details
+                            </button>
+                            <button class="btn btn-sm btn-outline-success ms-1" onclick="resolveEventFromNotification('${event.id}')">
+                                <i class="fas fa-check"></i> Resolve
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            const toastContainer = document.querySelector('.toast-container');
+            toastContainer.insertAdjacentHTML('beforeend', toastHtml);
+            
+            const toastElement = toastContainer.lastElementChild;
+            const toast = new bootstrap.Toast(toastElement, {
+                autohide: !config.persist,
+                delay: config.persist ? 0 : (event.severity === 'HIGH' ? 10000 : 5000)
+            });
+            toast.show();
+            
+            // Play sound for critical/high events
+            if (config.sound) {
+                playNotificationSound(event.severity);
+            }
+            
+            // Browser notification (if permission granted)
+            if (Notification.permission === 'granted') {
+                const notification = new Notification(`${event.severity} Security Alert`, {
+                    body: event.description,
+                    icon: '/static/security-icon.png',
+                    tag: event.id
+                });
+                
+                notification.onclick = function() {
+                    window.focus();
+                    viewEventDetails(event.id);
+                };
+                
+                // Auto-close after 10 seconds for non-critical events
+                if (event.severity !== 'CRITICAL') {
+                    setTimeout(() => notification.close(), 10000);
+                }
+            }
+            
+            // Remove toast after it's hidden (for non-persistent ones)
+            if (!config.persist) {
+                toastElement.addEventListener('hidden.bs.toast', function() {
+                    toastElement.remove();
+                });
+            }
+        }
+        
+        function playNotificationSound(severity) {
+            // Create audio context for notification sounds
+            try {
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                // Different tones for different severities
+                if (severity === 'CRITICAL') {
+                    // Urgent triple beep
+                    [800, 0, 800, 0, 800].forEach((freq, i) => {
+                        setTimeout(() => {
+                            if (freq > 0) {
+                                const osc = audioContext.createOscillator();
+                                const gain = audioContext.createGain();
+                                osc.connect(gain);
+                                gain.connect(audioContext.destination);
+                                osc.frequency.setValueAtTime(freq, audioContext.currentTime);
+                                gain.gain.setValueAtTime(0.1, audioContext.currentTime);
+                                osc.start();
+                                osc.stop(audioContext.currentTime + 0.2);
+                            }
+                        }, i * 300);
+                    });
+                } else if (severity === 'HIGH') {
+                    // Double beep
+                    [600, 0, 600].forEach((freq, i) => {
+                        setTimeout(() => {
+                            if (freq > 0) {
+                                const osc = audioContext.createOscillator();
+                                const gain = audioContext.createGain();
+                                osc.connect(gain);
+                                gain.connect(audioContext.destination);
+                                osc.frequency.setValueAtTime(freq, audioContext.currentTime);
+                                gain.gain.setValueAtTime(0.1, audioContext.currentTime);
+                                osc.start();
+                                osc.stop(audioContext.currentTime + 0.2);
+                            }
+                        }, i * 300);
+                    });
+                }
+            } catch (error) {
+                console.log('Audio notification not supported:', error);
+            }
+        }
+        
+        function viewEventDetails(eventId) {
+            // Scroll to the event in the list and highlight it
+            const eventElement = document.querySelector(`[data-event-id="${eventId}"]`);
+            if (eventElement) {
+                eventElement.scrollIntoView({ behavior: 'smooth' });
+                eventElement.classList.add('highlight-event');
+                setTimeout(() => eventElement.classList.remove('highlight-event'), 3000);
+            }
+        }
+        
+        function resolveEventFromNotification(eventId) {
+            resolveEvent(eventId);
+            // Close related toasts
+            document.querySelectorAll(`.toast[data-event-id="${eventId}"]`).forEach(toast => {
+                bootstrap.Toast.getInstance(toast)?.hide();
+            });
+        }
+        
+        // Functions
+        function showToast(message, type = 'info') {
+            const toastHtml = `
+                <div class="toast" role="alert">
+                    <div class="toast-header">
+                        <i class="fas fa-shield-alt text-${type} me-2"></i>
+                        <strong class="me-auto">Security Monitor</strong>
+                        <small>now</small>
+                        <button type="button" class="btn-close" data-bs-dismiss="toast"></button>
+                    </div>
+                    <div class="toast-body">${message}</div>
+                </div>
+            `;
+            
+            const toastContainer = document.querySelector('.toast-container');
+            toastContainer.insertAdjacentHTML('beforeend', toastHtml);
+            
+            const toastElement = toastContainer.lastElementChild;
+            const toast = new bootstrap.Toast(toastElement);
+            toast.show();
+            
+            // Remove toast after it's hidden
+            toastElement.addEventListener('hidden.bs.toast', function() {
+                toastElement.remove();
+            });
+        }
+
+        // Host Security Analysis Functions
+        function viewHostDetails(hostId) {
+            // Navigate to host detail page
+            window.open(`/host/${hostId}`, '_blank');
+        }
+
+        function analyzeHost(hostId) {
+            // Show detailed security analysis modal
+            showHostAnalysisModal(hostId);
+        }
+
+        function showHostAnalysisModal(hostId) {
+            fetch(`/security/api/host/${hostId}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        displayHostAnalysis(data.host_security);
+                    } else {
+                        showToast('Failed to load host analysis', 'danger');
+                    }
+                })
+                .catch(error => {
+                    showToast('Error loading host analysis: ' + error.message, 'danger');
+                });
+        }
+
+        function displayHostAnalysis(analysis) {
+            const host = analysis.host;
+            const ports = analysis.ports;
+            const events = analysis.events;
+            const recommendations = analysis.recommendations;
+
+            let modalContent = `
+                <div class="modal fade" id="hostAnalysisModal" tabindex="-1">
+                    <div class="modal-dialog modal-xl">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">
+                                    <i class="fas fa-shield-alt me-2"></i>
+                                    Security Analysis: ${host.ip_address}
+                                </h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <h6>Host Information</h6>
+                                        <table class="table table-sm">
+                                            <tr><td>IP Address</td><td>${host.ip_address}</td></tr>
+                                            <tr><td>Hostname</td><td>${host.hostname || 'Unknown'}</td></tr>
+                                            <tr><td>MAC Address</td><td>${host.mac_address || 'Not detected'}</td></tr>
+                                            <tr><td>Vendor</td><td>${host.vendor || 'Unknown'}</td></tr>
+                                            <tr><td>OS Detection</td><td>${host.os_detection || 'Unknown'}</td></tr>
+                                            <tr><td>Risk Score</td><td>
+                                                <span class="badge ${analysis.risk_score >= 75 ? 'bg-danger' : 
+                                                                    analysis.risk_score >= 50 ? 'bg-warning' : 
+                                                                    analysis.risk_score >= 25 ? 'bg-info' : 'bg-success'}">
+                                                    ${analysis.risk_score}/100
+                                                </span>
+                                            </td></tr>
+                                        </table>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <h6>Open Ports (${ports.length})</h6>
+                                        <div class="row">
+                                            ${ports.map(port => `
+                                                <div class="col-6 mb-1">
+                                                    <span class="badge bg-info">${port.port_number}/${port.protocol}</span>
+                                                    ${port.service || ''}
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                ${analysis.suspicious_indicators.length > 0 ? `
+                                <div class="mt-3">
+                                    <h6>Security Indicators</h6>
+                                    ${analysis.suspicious_indicators.map(indicator => `
+                                        <span class="badge bg-warning me-2 mb-1">${indicator}</span>
+                                    `).join('')}
+                                </div>
+                                ` : ''}
+                                
+                                ${recommendations.length > 0 ? `
+                                <div class="mt-3">
+                                    <h6>Security Recommendations</h6>
+                                    ${recommendations.map(rec => `
+                                        <div class="alert alert-${rec.type} py-2 mb-2">
+                                            <strong>${rec.title}</strong><br>
+                                            ${rec.description}
+                                        </div>
+                                    `).join('')}
+                                </div>
+                                ` : ''}
+                                
+                                ${events.length > 0 ? `
+                                <div class="mt-3">
+                                    <h6>Recent Security Events (${events.length})</h6>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm">
+                                            <thead>
+                                                <tr>
+                                                    <th>Type</th>
+                                                    <th>Severity</th>
+                                                    <th>Description</th>
+                                                    <th>Time</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${events.map(event => `
+                                                    <tr>
+                                                        <td>${event.event_type}</td>
+                                                        <td><span class="badge bg-${event.severity === 'CRITICAL' ? 'danger' : 'warning'}">${event.severity}</span></td>
+                                                        <td>${event.description}</td>
+                                                        <td>${event.timestamp}</td>
+                                                    </tr>
+                                                `).join('')}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                                ` : ''}
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-outline-primary" onclick="rescanHost(${host.id})">
+                                    <i class="fas fa-redo me-2"></i>Rescan Host
+                                </button>
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Remove existing modal if present
+            const existingModal = document.getElementById('hostAnalysisModal');
+            if (existingModal) {
+                existingModal.remove();
+            }
+
+            // Add modal to body
+            document.body.insertAdjacentHTML('beforeend', modalContent);
+
+            // Show modal
+            const modal = new bootstrap.Modal(document.getElementById('hostAnalysisModal'));
+            modal.show();
+
+            // Clean up modal when hidden
+            document.getElementById('hostAnalysisModal').addEventListener('hidden.bs.modal', function() {
+                this.remove();
+            });
+        }
+
+        function rescanHost(hostId) {
+            showToast('Starting host rescan...', 'info');
+            
+            fetch(`/api/host/${hostId}/rescan`, {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                showToast('Host rescan initiated successfully', 'success');
+                // Refresh the page after a delay to show updated results
+                setTimeout(() => window.location.reload(), 2000);
+            })
+            .catch(error => {
+                showToast('Failed to rescan host: ' + error.message, 'danger');
+            });
+        }
+
+        // Enhanced host security details function
+        function showHostSecurityDetails(hostId) {
+            // Show loading modal first
+            showLoadingModal();
+            
+            fetch(`/security/api/host/${hostId}`)
+                .then(response => response.json())
+                .then(data => {
+                    hideLoadingModal();
+                    if (data.success) {
+                        displayDetailedHostSecurity(data.host_security);
+                    } else {
+                        showToast('Failed to load host security details', 'danger');
+                    }
+                })
+                .catch(error => {
+                    hideLoadingModal();
+                    showToast('Error loading host security details: ' + error.message, 'danger');
+                });
+        }
+
+        function showLoadingModal() {
+            const loadingModal = `
+                <div class="modal fade" id="loadingModal" tabindex="-1" data-bs-backdrop="static">
+                    <div class="modal-dialog modal-sm">
+                        <div class="modal-content">
+                            <div class="modal-body text-center p-4">
+                                <div class="spinner-border text-primary mb-3" role="status">
+                                    <span class="visually-hidden">Loading...</span>
+                                </div>
+                                <p class="mb-0">Analyzing host security...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', loadingModal);
+            new bootstrap.Modal(document.getElementById('loadingModal')).show();
+        }
+
+        function hideLoadingModal() {
+            const modal = document.getElementById('loadingModal');
+            if (modal) {
+                bootstrap.Modal.getInstance(modal)?.hide();
+                setTimeout(() => modal.remove(), 300);
+            }
+        }
+
+        function displayDetailedHostSecurity(analysis) {
+            const host = analysis.host;
+            const ports = analysis.ports || [];
+            const events = analysis.events || [];
+            const recommendations = analysis.recommendations || [];
+            const indicators = analysis.suspicious_indicators || [];
+
+            // Calculate risk level text
+            const riskScore = analysis.risk_score || 0;
+            let riskLevel = 'Low';
+            let riskClass = 'success';
+            if (riskScore >= 75) {
+                riskLevel = 'Critical';
+                riskClass = 'danger';
+            } else if (riskScore >= 50) {
+                riskLevel = 'High';
+                riskClass = 'warning';
+            } else if (riskScore >= 25) {
+                riskLevel = 'Medium';
+                riskClass = 'info';
+            }
+
+            const modalContent = `
+                <div class="modal fade" id="hostSecurityModal" tabindex="-1">
+                    <div class="modal-dialog modal-xl">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">
+                                    <i class="fas fa-shield-alt me-2"></i>
+                                    Complete Security Analysis: ${host.ip_address}
+                                </h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <!-- Risk Overview -->
+                                <div class="row mb-4">
+                                    <div class="col-md-4">
+                                        <div class="card bg-${riskClass} bg-opacity-10 border-${riskClass}">
+                                            <div class="card-body text-center">
+                                                <h3 class="text-${riskClass}">${riskScore}/100</h3>
+                                                <p class="mb-0">Risk Score</p>
+                                                <small class="text-${riskClass}">${riskLevel} Risk</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="card">
+                                            <div class="card-body text-center">
+                                                <h3>${ports.length}</h3>
+                                                <p class="mb-0">Open Ports</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="card">
+                                            <div class="card-body text-center">
+                                                <h3>${events.length}</h3>
+                                                <p class="mb-0">Security Events</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Host Details -->
+                                <div class="row mb-4">
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6><i class="fas fa-info-circle me-2"></i>Host Information</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <table class="table table-sm table-borderless">
+                                                    <tr>
+                                                        <td><strong>IP Address:</strong></td>
+                                                        <td>${host.ip_address}</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>Hostname:</strong></td>
+                                                        <td>${host.hostname || '<span class="text-muted">Unknown</span>'}</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>MAC Address:</strong></td>
+                                                        <td>${host.mac_address ? `<code>${host.mac_address}</code>` : '<span class="text-muted">Not detected</span>'}</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>Vendor:</strong></td>
+                                                        <td>${host.vendor || '<span class="text-muted">Unknown</span>'}</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>OS Detection:</strong></td>
+                                                        <td>${host.os_detection || '<span class="text-muted">Unknown</span>'}</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>Status:</strong></td>
+                                                        <td>${host.is_pingable ? '<span class="badge bg-success">Online</span>' : '<span class="badge bg-secondary">Offline</span>'}</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td><strong>Last Seen:</strong></td>
+                                                        <td>${host.last_seen || '<span class="text-muted">Never</span>'}</td>
+                                                    </tr>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6><i class="fas fa-network-wired me-2"></i>Network Services</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                ${ports.length > 0 ? `
+                                                    <div class="row">
+                                                        ${ports.map(port => `
+                                                            <div class="col-6 mb-2">
+                                                                <div class="d-flex justify-content-between">
+                                                                    <span class="badge bg-info">${port.port_number}/${port.protocol}</span>
+                                                                    <small class="text-muted">${port.service || 'Unknown'}</small>
+                                                                </div>
+                                                                ${port.version ? `<small class="text-muted d-block">${port.version}</small>` : ''}
+                                                            </div>
+                                                        `).join('')}
+                                                    </div>
+                                                ` : '<p class="text-muted">No open ports detected</p>'}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                ${indicators.length > 0 ? `
+                                <!-- Security Indicators -->
+                                <div class="row mb-4">
+                                    <div class="col-12">
+                                        <div class="card border-warning">
+                                            <div class="card-header bg-warning bg-opacity-10">
+                                                <h6 class="text-warning mb-0">
+                                                    <i class="fas fa-exclamation-triangle me-2"></i>
+                                                    Security Indicators (${indicators.length})
+                                                </h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <div class="row">
+                                                    ${indicators.map(indicator => `
+                                                        <div class="col-md-6 mb-2">
+                                                            <div class="alert alert-warning py-2 mb-1">
+                                                                <i class="fas fa-warning me-2"></i>
+                                                                ${indicator}
+                                                            </div>
+                                                        </div>
+                                                    `).join('')}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                ` : ''}
+
+                                ${recommendations.length > 0 ? `
+                                <!-- Security Recommendations -->
+                                <div class="row mb-4">
+                                    <div class="col-12">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6><i class="fas fa-lightbulb me-2"></i>Security Recommendations</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                ${recommendations.map(rec => `
+                                                    <div class="alert alert-${rec.type === 'critical' ? 'danger' : rec.type === 'warning' ? 'warning' : 'info'} py-3 mb-3">
+                                                        <div class="d-flex">
+                                                            <div class="me-3">
+                                                                <i class="fas fa-${rec.type === 'critical' ? 'exclamation-triangle' : rec.type === 'warning' ? 'exclamation-circle' : 'info-circle'}"></i>
+                                                            </div>
+                                                            <div class="flex-grow-1">
+                                                                <h6 class="alert-heading mb-1">${rec.title}</h6>
+                                                                <p class="mb-0">${rec.description}</p>
+                                                                <small class="text-muted">Priority: ${rec.priority}</small>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                `).join('')}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                ` : ''}
+
+                                ${events.length > 0 ? `
+                                <!-- Recent Security Events -->
+                                <div class="row">
+                                    <div class="col-12">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6><i class="fas fa-history me-2"></i>Recent Security Events (${events.length})</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <div class="table-responsive">
+                                                    <table class="table table-sm">
+                                                        <thead>
+                                                            <tr>
+                                                                <th>Type</th>
+                                                                <th>Severity</th>
+                                                                <th>Description</th>
+                                                                <th>Timestamp</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            ${events.map(event => `
+                                                                <tr>
+                                                                    <td><span class="badge bg-secondary">${event.event_type}</span></td>
+                                                                    <td><span class="badge bg-${event.severity === 'CRITICAL' ? 'danger' : event.severity === 'HIGH' ? 'warning' : 'info'}">${event.severity}</span></td>
+                                                                    <td>${event.description}</td>
+                                                                    <td><small class="text-muted">${event.timestamp}</small></td>
+                                                                </tr>
+                                                            `).join('')}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                ` : ''}
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-outline-primary" onclick="window.open('/host/${host.id}', '_blank')">
+                                    <i class="fas fa-external-link-alt me-2"></i>Full Host Details
+                                </button>
+                                <button type="button" class="btn btn-outline-warning" onclick="rescanHost(${host.id})">
+                                    <i class="fas fa-redo me-2"></i>Rescan Host
+                                </button>
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Remove existing modal if present
+            const existingModal = document.getElementById('hostSecurityModal');
+            if (existingModal) {
+                existingModal.remove();
+            }
+
+            // Add modal to body
+            document.body.insertAdjacentHTML('beforeend', modalContent);
+
+            // Show modal
+            const modal = new bootstrap.Modal(document.getElementById('hostSecurityModal'));
+            modal.show();
+
+            // Clean up modal when hidden
+            document.getElementById('hostSecurityModal').addEventListener('hidden.bs.modal', function() {
+                this.remove();
+            });
+        }
+        }
+        
+        function getSeverityClass(severity) {
+            switch(severity) {
+                case 'CRITICAL': return 'danger';
+                case 'HIGH': return 'warning';
+                case 'MEDIUM': return 'info';
+                case 'LOW': return 'success';
+                default: return 'secondary';
+            }
+        }
+        
+        function addSecurityEvent(event) {
+            const container = document.getElementById('security-events-container');
+            const eventHtml = `
+                <div class="card security-card severity-${event.severity.toLowerCase()} mb-3">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <h6 class="card-title">
+                                    <span class="badge bg-${getSeverityClass(event.severity)} me-2">${event.severity}</span>
+                                    ${event.event_type.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                                </h6>
+                                <p class="card-text">${event.description}</p>
+                                <small class="text-muted">
+                                    <i class="fas fa-network-wired me-1"></i>${event.source_ip}
+                                    ${event.mac_address ? `<i class="fas fa-ethernet ms-3 me-1"></i>${event.mac_address}` : ''}
+                                    <i class="fas fa-globe ms-3 me-1"></i>${event.network_segment}
+                                </small>
+                            </div>
+                            <div class="text-end">
+                                <div class="event-timestamp">${new Date(event.timestamp).toLocaleString()}</div>
+                                <button class="btn btn-sm btn-outline-success mt-1" onclick="resolveEvent(${event.id})">
+                                    <i class="fas fa-check"></i> Resolve
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            container.insertAdjacentHTML('afterbegin', eventHtml);
+        }
+        
+        function updateDashboard(data) {
+            if (data.summary) {
+                document.getElementById('total-events').textContent = data.summary.total_events_24h || 0;
+                document.getElementById('critical-events').textContent = data.summary.critical_events || 0;
+                document.getElementById('high-events').textContent = data.summary.high_events || 0;
+                document.getElementById('host-movements').textContent = data.summary.host_movements || 0;
+                document.getElementById('known-hosts').textContent = data.summary.known_hosts || 0;
+            }
+        }
+        
+        function updateCounters() {
+            // Refresh dashboard data
+            socket.emit('get_live_data');
+        }
+        
+        function resolveEvent(eventId) {
+            fetch(`/security/api/resolve/${eventId}`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'}
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showToast('Event resolved', 'success');
+                    location.reload(); // Refresh to update display
+                } else {
+                    showToast('Failed to resolve event', 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showToast('Error resolving event', 'danger');
+            });
+        }
+        
+        function saveSettings() {
+            const form = document.getElementById('settings-form');
+            const formData = new FormData(form);
+            
+            const settings = {
+                email_notifications: formData.has('email_notifications'),
+                email_recipients: formData.get('email_recipients').split(',').map(s => s.trim()).filter(s => s),
+                webhook_notifications: formData.has('webhook_notifications'),
+                webhook_url: formData.get('webhook_url'),
+                alert_levels: []
+            };
+            
+            // Get selected alert levels
+            ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].forEach(level => {
+                if (document.getElementById(`alert-${level.toLowerCase()}`).checked) {
+                    settings.alert_levels.push(level);
+                }
+            });
+            
+            fetch('/security/api/settings', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(settings)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showToast('Settings saved successfully', 'success');
+                    bootstrap.Modal.getInstance(document.getElementById('settingsModal')).hide();
+                } else {
+                    showToast('Failed to save settings', 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showToast('Error saving settings', 'danger');
+            });
+        }
+        
+        // Load settings when modal opens
+        document.getElementById('settingsModal').addEventListener('show.bs.modal', function() {
+            fetch('/security/api/settings')
+                .then(response => response.json())
+                .then(settings => {
+                    document.getElementById('email-notifications').checked = settings.email_notifications;
+                    document.getElementById('email-recipients').value = settings.email_recipients.join(', ');
+                    document.getElementById('webhook-notifications').checked = settings.webhook_notifications;
+                    document.getElementById('webhook-url').value = settings.webhook_url;
+                    
+                    settings.alert_levels.forEach(level => {
+                        document.getElementById(`alert-${level.toLowerCase()}`).checked = true;
+                    });
+                });
+        });
+        
+        // Severity filter handling
+        document.querySelectorAll('input[name="severity-filter"]').forEach(radio => {
+            radio.addEventListener('change', function() {
+                const severity = this.value;
+                filterEventsBySeverity(severity);
+            });
+        });
+        
+        function filterEventsBySeverity(severity) {
+            const events = document.querySelectorAll('#security-events-container .security-card');
+            events.forEach(event => {
+                if (!severity || event.classList.contains(`severity-${severity.toLowerCase()}`)) {
+                    event.style.display = 'block';
+                } else {
+                    event.style.display = 'none';
+                }
+            });
+        }
+        
+        // Request initial data
+        socket.emit('get_live_data');
+        
+        // Initialize notifications on page load
+        function initializeNotifications() {
+            // Request notification permission
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission().then(function(permission) {
+                    console.log('Notification permission:', permission);
+                });
+            }
+            
+            // Initialize notification count
+            updateNotificationCount(0);
+        }
+        
+        function updateNotificationCount(count) {
+            const badge = document.getElementById('notification-count');
+            if (count > 0) {
+                badge.textContent = count;
+                badge.style.display = 'inline-block';
+                badge.classList.add('pulse-animation');
+            } else {
+                badge.style.display = 'none';
+                badge.classList.remove('pulse-animation');
+            }
+        }
+        
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', initializeNotifications);
+        
+        // Update notification count whenever new events arrive
+        function updateNotificationCountWithEvents() {
+            const events = document.querySelectorAll('#security-events-container .security-card');
+            updateNotificationCount(events.length);
+        }
+        
+        // Periodic updates
+        setInterval(() => {
+            socket.emit('get_live_data');
+            updateNotificationCountWithEvents();
+        }, 30000); // Update every 30 seconds
+    </script>
+</body>
+</html>
