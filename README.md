@@ -235,6 +235,12 @@ For issues, feature requests, or questions:
 2. Review existing issues
 3. Create a new issue with detailed information
 
+## Support the Project
+
+**Help keep networks secure!** Your support accelerates threat detection, expands our hacker pattern database, and keeps this tool free.
+
+[![Donate with PayPal](https://raw.githubusercontent.com/stefan-niedermann/paypal-donate-button/master/paypal-donate-button.png)](https://www.paypal.com/donate/?hosted_button_id=GWNNU5ES96FS6)
+
 ---
 
 **Note**: This tool is designed for network administration and security assessment of networks you own or have permission to scan. Always comply with applicable laws and organizational policies.
